@@ -116,20 +116,20 @@ public class RiftDriveConsoleScreen extends AWWindowScreen {
         Rect modeRect = LAYOUT.mode();
         Rect clearance = LAYOUT.clearance();
 
-        cancelButton = Button.builder(AWLang.translate("gui.rift_navigation.abort").component(), b -> sendCancel())
+        cancelButton = AWButton.builder(AWLang.translate("gui.rift_navigation.abort").component(), b -> sendCancel())
                 .bounds(guiLeft + cancel.x(), guiTop + cancel.y(), cancel.width(), cancel.height())
                 .build();
-        headingButton = Button.builder(headingLabel(), b -> {
+        headingButton = AWButton.builder(headingLabel(), b -> {
             PacketDistributor.sendToServer(ServerboundWarpCommandPacket.cycleHeading(data.drivePos()));
             playClick(1.0F);
         }).bounds(guiLeft + heading.x(), guiTop + heading.y(), heading.width(), heading.height()).build();
         headingButton.setTooltip(Tooltip.create(AWLang.translate("gui.rift_navigation.bow_hint").component()));
-        modeButton = Button.builder(modeLabel(), b -> {
+        modeButton = AWButton.builder(modeLabel(), b -> {
             PacketDistributor.sendToServer(ServerboundWarpCommandPacket.cycleMode(data.drivePos()));
             playClick(1.1F);
         }).bounds(guiLeft + modeRect.x(), guiTop + modeRect.y(), modeRect.width(), modeRect.height()).build();
         modeButton.setTooltip(Tooltip.create(AWLang.translate("gui.rift_drive.mode_hint").component()));
-        clearanceButton = Button.builder(clearanceLabel(), b -> {
+        clearanceButton = AWButton.builder(clearanceLabel(), b -> {
             PacketDistributor.sendToServer(ServerboundWarpCommandPacket.toggleClearance(data.drivePos()));
             playClick(data.clearanceChecks() ? 0.7F : 1.2F);
         }).bounds(guiLeft + clearance.x(), guiTop + clearance.y(), clearance.width(), clearance.height()).build();

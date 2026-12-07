@@ -11,6 +11,7 @@ import uk.co.iceconchy.aerowarptics.util.AWLang;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -29,7 +30,7 @@ class CorridorDoorTest {
 
     private static RailLane lane(int slot, int length) {
         return RailLane.laid(UUID.randomUUID(), OVERWORLD, new BlockPos(-1, 64, 0), new BlockPos(0, 64, 0),
-                Direction.EAST, slot, length, ResourceLocation.parse("create:track"), UUID.randomUUID());
+                Direction.EAST, slot, length, ResourceLocation.parse("create:track"));
     }
 
     /** In at the gate a train goes in at, out beside the track at that same end of the corridor. */
@@ -60,6 +61,78 @@ class CorridorDoorTest {
             BlockPos landing = CorridorDoor.landing(lane(slot, 160), true);
             assertEquals(slot, CorridorSlots.slotAt(landing.getZ() + 0.5D));
         }
+    }
+
+    // ------------------------------------------------------------ the way out
+
+    private static final ResourceKey<Level> NETHER =
+            ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION,
+                    ResourceLocation.withDefaultNamespace("the_nether"));
+
+    /**
+     * A railhead in from the west to a gate at x 0, linked to a railhead into a gate in the Nether - one a train goes
+     * into heading north, so out of heading south.
+     */
+    private static RailLane laidBothEnds() {
+        RailLane far = RailLane.laid(UUID.randomUUID(), NETHER, new BlockPos(100, 70, 51), new BlockPos(100, 70, 50),
+                Direction.NORTH, 5, 160, ResourceLocation.parse("create:track"));
+        return lane(2, 160).linkedWith(far);
+    }
+
+    /** The near mouth puts you out at the near gate, on its track, a step back from the opening and facing away. */
+    @Test
+    void theNearMouthPutsYouOutAtTheGateTheTrainGoesInAt() {
+        CorridorDoor.Exit exit = CorridorDoor.exit(laidBothEnds(), true);
+        assertEquals(OVERWORLD, exit.dimension());
+        assertEquals(new BlockPos(-2, 64, 0), exit.stand(), "on the track, one further out than the one touching it");
+        assertEquals(Direction.WEST, exit.facing(), "facing away from the gate it runs into");
+    }
+
+    /**
+     * The far mouth puts you out at the far gate - the owner's report was that it led back to the gate you came in
+     * by - on its apron, a step out from the opening and facing the way a train leaves it.
+     */
+    @Test
+    void theFarMouthPutsYouOutAtTheGateTheTrainComesOutOf() {
+        CorridorDoor.Exit exit = CorridorDoor.exit(laidBothEnds(), false);
+        assertEquals(NETHER, exit.dimension(), "the far gate's own dimension, not the one you came from");
+        assertEquals(new BlockPos(100, 70, 52), exit.stand(), "past the stub, on the apron");
+        assertEquals(Direction.SOUTH, exit.facing());
+    }
+
+    /** The two ends mirror each other: both two blocks out from their opening, both facing further away. */
+    @Test
+    void bothEndsPutYouOutTheSameWayRound() {
+        RailLane lane = laidBothEnds();
+        for (boolean near : new boolean[] {true, false}) {
+            CorridorDoor.Exit exit = CorridorDoor.exit(lane, near);
+            BlockPos cell = near ? lane.cell() : lane.farCell();
+            assertEquals(2, exit.stand().distManhattan(cell), "out of reach of the pane, so not straight back in");
+            assertTrue(exit.stand().relative(exit.facing()).distManhattan(cell) > exit.stand().distManhattan(cell),
+                    "facing away from the gate, not into it");
+        }
+    }
+
+    /** A lane with no far end yet has nowhere at that end to put anybody. */
+    @Test
+    void aLaneWithNoFarEndHasNoFarExit() {
+        assertEquals(null, CorridorDoor.exit(lane(0, 160), false));
+    }
+
+    /** Each mouth is told apart by its end of the corridor, whatever the corridor's length. */
+    @Test
+    void eachMouthIsItsOwnEnd() {
+        for (int length : new int[] {16, 160, 400}) {
+            assertTrue(CorridorDoor.nearMouth(CorridorSlots.westMouth(), length), "the west mouth is the near end's");
+            assertFalse(CorridorDoor.nearMouth(CorridorSlots.eastMouth(length), length),
+                    "the east mouth is the far end's, at length " + length);
+        }
+    }
+
+    /** The key is the common wrench tag, which Create's own wrench is in. */
+    @Test
+    void aWrenchIsTheKey() {
+        assertEquals(ResourceLocation.fromNamespaceAndPath("c", "tools/wrench"), CorridorDoor.KEYS.location());
     }
 
     /** The clock rounds up, so it never reads zero while there is still time to use. */

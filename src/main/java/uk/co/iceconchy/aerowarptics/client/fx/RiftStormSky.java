@@ -411,7 +411,8 @@ public final class RiftStormSky {
         float storm = weather(partialTick);
         if (storm > 0.0F) {
             if (!weatherStage) {
-                if (!CloudlessDepth.available()) {
+                // Under a shader pack the sky goes in the late pass instead - see onRenderLevel.
+                if (!CloudlessDepth.available() && !AfterShaders.drawsLate()) {
                     drawSky(event, partialTick, storm);
                 }
             } else {
@@ -435,14 +436,32 @@ public final class RiftStormSky {
      * and each of the others is nearer than the one before it - see {@link SkyFrame}.
      */
     private static void drawSky(RenderLevelStageEvent event, float partialTick, float storm) {
-        RiftStormTears.render(event, partialTick, storm);
-        RiftStormVortex.render(event, partialTick, storm);
-        RiftStormAurora.render(event, partialTick, storm);
-        RiftStormStreaks.render(event, partialTick, storm);
+        SkyFrame.turned(event, () -> {
+            RiftStormTears.render(event, partialTick, storm);
+            RiftStormVortex.render(event, partialTick, storm);
+            RiftStormAurora.render(event, partialTick, storm);
+            RiftStormStreaks.render(event, partialTick, storm);
+        });
     }
 
+    /**
+     * The bolts, and under a shader pack the sky as well. A pack swaps its own programs in for every render type
+     * drawn inside its frame, and its programs throw away the faint, fading alpha the aurora, vortex and tears are
+     * made of - each quad showed as two hard triangles - and Bliss's throws away every bolt vertex that is not
+     * fully opaque. So under a pack all of it waits for {@link AfterShaders}' late pass and is drawn with vanilla's
+     * programs over the finished frame, the sky at the translucent stage (before any rift, so a rift against the
+     * sky is drawn over it) and the bolts at the particle stage.
+     */
     @SubscribeEvent
     public static void onRenderLevel(RenderLevelStageEvent event) {
+        if (AfterShaders.defer(event)) {
+            return;
+        }
+        float skyTick = event.getPartialTick().getGameTimeDeltaPartialTick(false);
+        if (AfterShaders.replaying() && event.getStage() == RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS
+                && weather(skyTick) > 0.0F) {
+            drawSky(event, skyTick, weather(skyTick));
+        }
         if (BOLTS.isEmpty() || event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
             return;
         }
@@ -458,7 +477,7 @@ public final class RiftStormSky {
         // Positions are written relative to the eye rather than translated there, so a bolt far from
         // the world origin does not lose its shape to float rounding.
         Matrix4f matrix = poseStack.last().pose();
-        MultiBufferSource.BufferSource buffers = minecraft.renderBuffers().bufferSource();
+        MultiBufferSource.BufferSource buffers = AfterShaders.buffers();
         VertexConsumer buffer = buffers.getBuffer(AWRenderTypes.RIFT_FIRE);
         for (Bolt bolt : BOLTS) {
             float lit = flash((bolt.age + partialTick) / BOLT_LIFE) * fade;

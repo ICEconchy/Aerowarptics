@@ -74,6 +74,40 @@ class AWDisplaySourcesTest {
                 "a machine with no display source is a machine no Display Link will offer to read");
     }
 
+    /**
+     * The machines built of more than one block answer a link on their other blocks too.
+     *
+     * <p>The registration needs live registries, so what is checked is that each of these sources both offers
+     * itself on the extra blocks ({@code registerExtras}) and resolves them to the machine ({@code source}). One
+     * without the other is the silent failure: offered but always blank, or resolved but never offered. A drive
+     * walled in by its extenders, or a cradle's master inside its own parts, is otherwise out of reach of a link.
+     */
+    @Test
+    void multiblockMachinesAnswerOnEveryBlock() {
+        Set<String> expected = Set.of("rift_drive", "collapse_cradle", "rift_ward", "rift_wellhead");
+        Set<String> withExtras = new HashSet<>();
+        for (AWDisplaySource<?> source : AWDisplaySources.ALL) {
+            boolean extras = declares(source, "registerExtras");
+            boolean resolves = declares(source, "source",
+                    com.simibubi.create.content.redstone.displayLink.DisplayLinkContext.class);
+            assertEquals(extras, resolves, source.sourceId()
+                    + " offers itself on extra blocks without resolving them to the machine, or the reverse");
+            if (extras) {
+                withExtras.add(source.sourceId());
+            }
+        }
+        assertEquals(expected, withExtras);
+    }
+
+    private static boolean declares(Object source, String name, Class<?>... parameters) {
+        try {
+            source.getClass().getDeclaredMethod(name, parameters);
+            return true;
+        } catch (NoSuchMethodException e) {
+            return false;
+        }
+    }
+
     /** Two sources under one id would silently overwrite each other in Create's registry. */
     @Test
     void sourceIdsAreUnique() {

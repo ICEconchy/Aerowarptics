@@ -1,5 +1,8 @@
 package uk.co.iceconchy.aerowarptics.rail;
 
+import com.simibubi.create.Create;
+import com.simibubi.create.content.trains.graph.TrackGraph;
+import com.simibubi.create.content.trains.graph.TrackNodeLocation;
 import com.simibubi.create.content.trains.track.TrackBlock;
 import com.simibubi.create.content.trains.track.TrackBlockEntity;
 import com.simibubi.create.content.trains.track.TrackPropagator;
@@ -17,6 +20,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
@@ -33,30 +37,33 @@ import uk.co.iceconchy.aerowarptics.registry.AWBlocks;
 import uk.co.iceconchy.aerowarptics.trace.Trace;
 
 import java.util.Comparator;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 
 /**
- * Lays and takes up the parts of a rail lane that this mod puts down itself: the corridor, and the stub of track
- * that comes out of the far gate.
+ * Lays and takes up the parts of a railhead that this mod puts down itself - its corridor - and makes and lets go of
+ * links between railheads.
  *
  * <h2>How track is bound</h2>
  * Exactly as Create binds the two ends of a Nether portal's track, because Create is what will read them: each end
  * is a track block in its portal shape for the way it points, with a block entity, and each block entity names the
- * other's dimension and position. Create lays the near pair itself - it asks {@link RiftPortalTracks} where the
- * far side of the "portal" is, and puts the corridor's west track there. The far pair, from the corridor's east end
- * to the far gate, is laid here, the same way, because no player is standing at the far gate to lay it.
+ * other's dimension and position. Create lays the first pair itself - it asks {@link RiftPortalTracks} where the
+ * far side of the "portal" is, and puts the corridor's west track there. A link binds a corridor's east end to
+ * another railhead's own track the same way ({@link #link}, {@link #reconcile}).
  *
  * <h2>Taking a bound track up</h2>
  * A Create portal track destroys the track it is bound to when it is removed - loading that track's chunk to do so
- * if it has to. That is right for a Nether portal and wrong here, where a lane is re-routed by taking up one end and
- * keeping the other. So every bound track this takes up has its binding cleared first ({@link #unbind}), and its
- * partner is dealt with deliberately.
+ * if it has to. That is right for a Nether portal and wrong here, where a link is changed by binding one end
+ * elsewhere and keeping the other. So every bound track this takes up or binds anew has its binding cleared first
+ * ({@link #unbind}), and its partner is dealt with deliberately. A railhead lent to a link leaves its own corridor's
+ * west end unbound for the same reason.
  *
  * <h2>Loading</h2>
  * Nothing here loads a chunk itself. The corridor is in a dimension of void, and its chunks are held through
- * {@link Holds#ground} before anything is put in them. A far gate's chunks are held the same way and waited for: a
- * far end whose chunk is not loaded is left {@link RailLaneState#FAR_PENDING}, and {@link #onServerTick} lays it
- * once it is.
+ * {@link Holds#ground} before anything is put in them. A railhead's own track is only rebound while its chunk is
+ * loaded: {@link #reconcile} runs for every railhead each work interval, so a link changed while it was away lands
+ * when it is next loaded.
  */
 @EventBusSubscriber(modid = AeroWarptics.MODID)
 public final class RailWorks {
@@ -184,125 +191,250 @@ public final class RailWorks {
         }
     }
 
-    // -------------------------------------------------------------- far end
+    // ----------------------------------------------------------------- links
 
     /**
-     * Lays a lane's far end - the corridor's east track and the stub out of the far gate - if it can be laid now.
+     * Links two railheads: {@code from}'s corridor comes out at {@code to}'s track. Whatever either was linked to
+     * before is let go first.
      *
-     * @return the lane as it now is: {@link RailLaneState#READY}, still pending, or blocked
+     * <p>The records change at once; the blocks follow in {@link #reconcile}, now for whatever is loaded and later
+     * for whatever is not. Until both ends are bound Create sees no way through, so no train paths into the corridor
+     * early - and a train's schedule retries on its own.
      */
-    public static RailLane layFar(MinecraftServer server, RailLane lane) {
+    public static void link(MinecraftServer server, RailLane from, RailLane to) {
         RailLaneRegistry lanes = RailLaneRegistry.get(server);
-        RiftGateRegistry gates = RiftGateRegistry.get(server);
-        if (lane.far() == null) {
-            return settle(lanes, lane, RailLaneState.NO_ROUTE);
+        RailLane fresh = lanes.get(from.id());
+        RailLane other = lanes.get(to.id());
+        if (fresh == null || other == null || fresh.id().equals(other.id())) {
+            return;
         }
-        RiftGate near = gates.byId(lane.gate());
-        RiftGate far = gates.byId(lane.far());
-        ServerLevel corridor = RailCorridor.level(server);
-        if (near == null || far == null || corridor == null) {
-            Trace.changed("rail-far:" + lane.id(), Trace.RAIL, "lane {} has no far end to lay: near gate {}, far gate"
-                    + " {}, corridor {}", lane.id(), near != null, far != null, corridor != null);
-            return settle(lanes, lane, RailLaneState.NO_ROUTE);
+        if (other.id().equals(fresh.linkedTo())) {
+            return; // already so
         }
-        ServerLevel farLevel = server.getLevel(far.dimension());
-        if (farLevel == null) {
-            return settle(lanes, lane, RailLaneState.NO_ROUTE);
+        unlink(server, fresh);
+        unlink(server, lanes.get(other.id()));
+        fresh = lanes.get(from.id());
+        other = lanes.get(to.id());
+        if (fresh == null || other == null) {
+            return;
         }
-        RailLaneMap.Near entry = new RailLaneMap.Near(lane.cell(), RailLaneMap.acrossOf(near.shape(), lane.cell()),
-                lane.heading());
-        RailLaneMap.Far exit = RailLaneMap.far(near.shape(), entry, far.shape(), AWConfig.RAIL_APRON_LENGTH.get());
-        if (exit == null) {
-            return settle(lanes, lane, RailLaneState.NO_ROUTE);
-        }
-        // Wider than the stub's own chunk, so the track the stub joins is loaded and joins the graph with it. This
-        // once claimed to be what got a station on that track back onto the graph; it never was - a station does not
-        // re-attach on a tick at all, which is what RailPoints is for.
-        holdGround(farLevel, exit.stub(), FAR_HOLD_RADIUS);
-        if (!farLevel.isLoaded(exit.stub()) || !farLevel.isLoaded(exit.cell())) {
-            Trace.changed("rail-far:" + lane.id(), Trace.RAIL, "lane {} waiting for {} to load before laying its far"
-                    + " end at {}", lane.id(), far.displayName(), Trace.pos(exit.stub()));
-            return settle(lanes, lane, RailLaneState.FAR_PENDING);
-        }
-
-        RailLane other = lanes.atTrack(far.dimension(), exit.stub());
-        if (other != null && !other.id().equals(lane.id())) {
-            Trace.changed("rail-far:" + lane.id(), Trace.RAIL, "lane {} cannot come out of {} at {}: lane {} already"
-                    + " does", lane.id(), far.displayName(), Trace.pos(exit.stub()), other.id());
-            lastFarFailure = GateFailure.RAIL_FAR_LANE_TAKEN;
-            return settle(lanes, lane, RailLaneState.FAR_BLOCKED);
-        }
-        BlockState cellState = farLevel.getBlockState(exit.cell());
-        BlockState stubState = farLevel.getBlockState(exit.stub());
-        boolean cellOpen = RiftSocketBlock.isLaneCell(cellState) || cellState.isAir() || cellState.canBeReplaced();
-        boolean stubOurs = stubState.getBlock() instanceof TrackBlock && boundTo(farLevel, exit.stub(), corridor,
-                eastTrack(lane.slot(), lane.length()));
-        if (!cellOpen || !stubOurs && !stubState.canBeReplaced()) {
-            Trace.changed("rail-far:" + lane.id(), Trace.RAIL, "lane {} cannot come out of {}: {} at the stub {},"
-                            + " {} in the cell {}", lane.id(), far.displayName(), stubState, Trace.pos(exit.stub()),
-                    cellState, Trace.pos(exit.cell()));
-            lastFarFailure = GateFailure.RAIL_FAR_BLOCKED;
-            return settle(lanes, lane, RailLaneState.FAR_BLOCKED);
-        }
-
-        Block material = BuiltInRegistries.BLOCK.getOptional(lane.material())
-                .filter(block -> block instanceof TrackBlock)
-                .orElse(com.simibubi.create.AllBlocks.TRACK.get());
-        // The cell first, so the stub is placed against a portal Create already recognises and is not eaten by
-        // its own first shape update.
-        if (!RiftSocketBlock.isLaneCell(cellState)) {
-            farLevel.setBlock(exit.cell(), AWBlocks.RIFT_SOCKET.get().defaultBlockState(), Block.UPDATE_CLIENTS);
-        }
-        holdCorridor(corridor, lane.slot(), lane.length());
-        BlockPos east = eastTrack(lane.slot(), lane.length());
-        unbind(corridor, east);
-        corridor.setBlock(east, portal(material, Direction.EAST), Block.UPDATE_ALL);
-        if (!stubOurs) {
-            unbind(farLevel, exit.stub());
-            farLevel.setBlock(exit.stub(),
-                    ProperWaterloggedBlock.withWater(farLevel, portal(material, exit.heading().getOpposite()), exit.stub()),
-                    Block.UPDATE_ALL);
-        }
-        bind(corridor, east, farLevel.dimension(), exit.stub());
-        bind(farLevel, exit.stub(), corridor.dimension(), east);
-        // Both ends, now that both are bound: each finds the other through its binding as it joins the graph.
-        joinGraph(corridor, east);
-        joinGraph(farLevel, exit.stub());
-
-        BlockState straight = straight(material, exit.heading().getAxis());
-        for (BlockPos apron : exit.apron()) {
-            BlockState there = farLevel.getBlockState(apron);
-            if (there.getBlock() instanceof TrackBlock || !there.canBeReplaced() || !farLevel.isLoaded(apron)) {
-                break; // somebody's own track, or something in the way: the apron is a courtesy, not a demand
-            }
-            farLevel.setBlock(apron, ProperWaterloggedBlock.withWater(farLevel, straight, apron), Block.UPDATE_ALL);
-            // Joined like the two bound ends above. Left to its scheduled tick, an apron a player builds a station
-            // on can sit outside the graph, and the station then has nothing to attach itself to.
-            joinGraph(farLevel, apron);
-        }
-
-        RailLane laid = lane.withFarEnd(far.dimension(), exit.cell(), exit.stub(), exit.heading());
-        lanes.put(laid);
-        // The far gate's own cells have changed: a cell that was air is now a lane's, and must not be left empty.
-        RiftGateBlockEntity farGate = farLevel.getBlockEntity(far.controller()) instanceof RiftGateBlockEntity gate
-                ? gate : null;
-        if (farGate != null) {
-            farGate.laneCellsChanged();
-        }
-        Trace.log(Trace.RAIL, "lane {} now comes out of {} at {} heading {}", lane.id(), far.displayName(),
-                Trace.pos(exit.stub()), exit.heading());
-        return laid;
+        lanes.put(fresh.linkedWith(other));
+        lanes.put(other.borrowed(fresh.id()));
+        unsettle(fresh.id());
+        unsettle(other.id());
+        Trace.log(Trace.RAIL, "railhead {} into {} linked to railhead {} into {}", fresh.id(), fresh.gate(),
+                other.id(), other.gate());
+        reconcile(server, lanes.get(other.id()));
+        reconcile(server, lanes.get(fresh.id()));
     }
 
-    /** The reason the last far end refused, for the gate that asked to be told. Server thread only. */
-    private static GateFailure lastFarFailure = GateFailure.NONE;
-
-    public static GateFailure lastFarFailure() {
-        return lastFarFailure;
+    /** Lets go of whichever link a railhead is in, either way round. */
+    public static void unlink(MinecraftServer server, @Nullable RailLane lane) {
+        if (lane == null || !lane.inLink()) {
+            return;
+        }
+        RailLaneRegistry lanes = RailLaneRegistry.get(server);
+        RailLane owner = lane.linkedTo() != null ? lane : lanes.get(lane.borrowedBy());
+        RailLane lent = lane.linkedTo() != null ? lanes.get(lane.linkedTo()) : lane;
+        if (owner != null) {
+            lanes.put(owner.unlinked());
+            unsettle(owner.id());
+        }
+        if (lent != null && lent.borrowedBy() != null) {
+            lanes.put(lent.borrowed(null));
+            unsettle(lent.id());
+        }
+        Trace.log(Trace.RAIL, "railhead {} unlinked from railhead {}", owner == null ? "?" : owner.id(),
+                lent == null ? "?" : lent.id());
+        if (owner != null) {
+            reconcile(server, lanes.get(owner.id()));
+        }
+        if (lent != null) {
+            reconcile(server, lanes.get(lent.id()));
+        }
     }
 
     /**
-     * Takes a lane's far end up: the stub out of the far gate and the corridor's east track.
+     * Railheads whose blocks may not match their records yet. Only these have their ground held loaded while
+     * {@link #reconcile} sees to them - every other railhead is reconciled only as far as it happens to be loaded, so
+     * a server's corridors are not held loaded round the clock. Server thread only, and not saved: after a restart a
+     * mismatch is found again when a train waits on it ({@link #linkBound}) or its chunks load.
+     */
+    private static final Set<UUID> UNSETTLED = new HashSet<>();
+
+    /** Says a railhead's blocks may not match its records, so its ground is held until they do. */
+    static void unsettle(@Nullable UUID railhead) {
+        if (railhead != null) {
+            UNSETTLED.add(railhead);
+        }
+    }
+
+    /**
+     * Whether a railhead's link is bound both ways in the world, not just in the records - its corridor's east end to
+     * the linked railhead's track, and that track back. Reads only what is loaded, and says no for anything that is
+     * not, asking for it to be loaded: a train is let into a corridor only when it can come out.
+     */
+    static boolean linkBound(MinecraftServer server, RailLane lane) {
+        RailLane partner = RailLaneRegistry.get(server).get(lane.linkedTo());
+        ServerLevel corridor = RailCorridor.level(server);
+        ServerLevel partnerLevel = partner == null ? null : server.getLevel(partner.dimension());
+        if (!lane.ready() || partner == null || corridor == null || partnerLevel == null) {
+            return false;
+        }
+        BlockPos east = eastTrack(lane.slot(), lane.length());
+        boolean bound = corridor.isLoaded(east) && partnerLevel.isLoaded(partner.track())
+                && boundTo(corridor, east, partnerLevel, partner.track())
+                && boundTo(partnerLevel, partner.track(), corridor, east);
+        if (!bound) {
+            unsettle(lane.id());
+            unsettle(partner.id());
+        }
+        return bound;
+    }
+
+    /**
+     * Makes the blocks match the records for one railhead: its track bound to its own corridor's west end, or into
+     * the corridor that borrowed it; that west end bound to the track only while it is not lent; and its corridor's
+     * east end either a portal track bound to the linked railhead's track, or nothing.
+     *
+     * <p>Run every work interval for every railhead. Nothing is bound to a place that is not loaded, because Create
+     * reads the far side of a binding as it joins the graph and would load it on the spot; an {@link #unsettle}d
+     * railhead has the ground it needs held instead, and is seen to once it is there. Every binding changed is joined
+     * into Create's graph again, and the graphs around it are split where they have come apart.
+     */
+    static void reconcile(MinecraftServer server, @Nullable RailLane lane) {
+        if (lane == null || lane.state() == RailLaneState.LEGACY) {
+            if (lane != null) {
+                UNSETTLED.remove(lane.id());
+            }
+            return;
+        }
+        ServerLevel corridor = RailCorridor.level(server);
+        ServerLevel level = server.getLevel(lane.dimension());
+        if (corridor == null || level == null) {
+            return;
+        }
+        boolean wanted = UNSETTLED.contains(lane.id());
+        RailLaneRegistry lanes = RailLaneRegistry.get(server);
+        RailLane borrower = lanes.get(lane.borrowedBy());
+        RailLane partner = lanes.get(lane.linkedTo());
+        ServerLevel partnerLevel = partner == null ? null : server.getLevel(partner.dimension());
+        BlockPos west = westTrack(lane.slot());
+        BlockPos east = eastTrack(lane.slot(), lane.length());
+        BlockPos into = borrower != null ? eastTrack(borrower.slot(), borrower.length()) : west;
+        boolean corridorHere = corridor.isLoaded(west) && corridor.isLoaded(east);
+        boolean intoHere = corridor.isLoaded(into);
+        boolean trackHere = level.isLoaded(lane.track());
+        boolean partnerHere = partner == null || partnerLevel == null || partnerLevel.isLoaded(partner.track());
+        if (wanted) {
+            if (!corridorHere) {
+                holdCorridor(corridor, lane.slot(), lane.length());
+            }
+            if (!intoHere && borrower != null) {
+                holdCorridor(corridor, borrower.slot(), borrower.length());
+            }
+            if (!trackHere) {
+                holdGround(level, lane.track());
+            }
+            if (!partnerHere) {
+                holdGround(partnerLevel, partner.track());
+            }
+        }
+        boolean settled = corridorHere && intoHere && trackHere && partnerHere;
+
+        // The railhead's own track: into its own corridor, or into the one that borrowed it.
+        if (trackHere && intoHere && RiftPortalTracks.isPortalTrack(level, lane.track())
+                && !boundTo(level, lane.track(), corridor, into)) {
+            rebind(level, lane.track(), corridor.dimension(), into);
+            joinGraph(level, lane.track());
+            splitNear(level, lane.track());
+        }
+        if (corridorHere) {
+            // Its corridor's west end: bound to the track only while the track is its own.
+            if (corridor.getBlockState(west).getBlock() instanceof TrackBlock) {
+                if (borrower == null && trackHere && !boundTo(corridor, west, level, lane.track())) {
+                    rebind(corridor, west, lane.dimension(), lane.track());
+                    joinGraph(corridor, west);
+                    splitNear(corridor, west);
+                } else if (borrower != null && isBound(corridor, west)) {
+                    unbind(corridor, west);
+                    joinGraph(corridor, west);
+                    splitNear(corridor, west);
+                }
+            }
+            // Its corridor's east end: a portal to the linked railhead's track, or nothing.
+            BlockState there = corridor.getBlockState(east);
+            if (partner != null && partnerLevel != null && lane.ready()) {
+                if (partnerHere) {
+                    if (!(there.getBlock() instanceof TrackBlock)) {
+                        Block material = BuiltInRegistries.BLOCK.getOptional(lane.material())
+                                .filter(block -> block instanceof TrackBlock)
+                                .orElse(com.simibubi.create.AllBlocks.TRACK.get());
+                        corridor.setBlock(east, portal(material, Direction.EAST), Block.UPDATE_ALL);
+                    }
+                    if (!boundTo(corridor, east, partnerLevel, partner.track())) {
+                        rebind(corridor, east, partner.dimension(), partner.track());
+                        joinGraph(corridor, east);
+                        splitNear(corridor, east);
+                    }
+                }
+            } else if (there.getBlock() instanceof TrackBlock) {
+                unbind(corridor, east);
+                corridor.setBlock(east, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+                RailPoints.disturbed();
+            }
+        }
+        if (settled) {
+            UNSETTLED.remove(lane.id());
+        }
+    }
+
+    /** Binds a portal track to somewhere new, letting go of where it was bound before without destroying that. */
+    private static void rebind(ServerLevel level, BlockPos pos, ResourceKey<Level> otherDimension, BlockPos other) {
+        unbind(level, pos);
+        bind(level, pos, otherDimension, other);
+    }
+
+    private static boolean isBound(ServerLevel level, BlockPos pos) {
+        return level.getBlockEntity(pos) instanceof TrackBlockEntity track && track.boundLocation != null;
+    }
+
+    /**
+     * Splits every graph with a node near here that has come apart.
+     *
+     * <p>Create splits a graph only when track is taken up. A link changed by binding alone would leave the graph it
+     * changed whole, with a half no train can reach any more - and a schedule naming a station on that half would
+     * find it and then fail to path, rather than asking for the link back.
+     */
+    private static void splitNear(ServerLevel level, BlockPos pos) {
+        Vec3 at = Vec3.atBottomCenterOf(pos);
+        for (TrackGraph graph : java.util.List.copyOf(Create.RAILWAYS.trackNetworks.values())) {
+            for (TrackNodeLocation node : graph.getNodes()) {
+                if (node.getDimension().equals(level.dimension()) && node.getLocation().distanceToSqr(at) <= 9.0D) {
+                    Create.RAILWAYS.updateSplitGraph(level, graph);
+                    break;
+                }
+            }
+        }
+        RailPoints.disturbed();
+    }
+
+    /**
+     * A lane saved before railheads: its old stub out of the far gate and its corridor's east track are taken up
+     * once, and it is left a railhead standing alone.
+     */
+    static void migrate(MinecraftServer server, RailLane lane) {
+        if (lane.state() != RailLaneState.LEGACY) {
+            return;
+        }
+        takeUpFar(server, lane);
+        RailLaneRegistry.get(server).put(lane.unlinked());
+        Trace.log(Trace.RAIL, "lane {} into {} is a railhead now; its old far stub is taken up", lane.id(),
+                lane.gate());
+    }
+
+    /**
+     * Takes up a corridor's east track, and for a legacy lane the stub it was bound to out of the far gate.
      *
      * <p>A stub in chunks that are not loaded is left where it is and owed a tidy-up, rather than loaded now to be
      * taken away - see {@link RailLaneRegistry.Cleanup}.
@@ -316,8 +448,9 @@ public final class RailWorks {
             corridor.setBlock(east, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
             RailPoints.disturbed();
         }
-        if (lane.farDimension() == null || lane.farStub() == null || lane.farCell() == null) {
-            return;
+        if (lane.state() != RailLaneState.LEGACY || lane.farDimension() == null || lane.farStub() == null
+                || lane.farCell() == null) {
+            return; // a linked railhead's far track is the other railhead's own, never ours to take up
         }
         RailLaneRegistry.Cleanup owed = new RailLaneRegistry.Cleanup(lane.farDimension(), lane.farStub(),
                 lane.farCell());
@@ -448,45 +581,13 @@ public final class RailWorks {
         return next;
     }
 
-    // --------------------------------------------------------------- re-route
-
-    /**
-     * Turns every lane of a gate towards a new far gate: each one's old stub taken up, and a new one laid out of
-     * the new gate as soon as it is loaded.
-     */
-    public static void reroute(MinecraftServer server, UUID gate, @Nullable UUID target) {
-        RailLaneRegistry lanes = RailLaneRegistry.get(server);
-        for (RailLane lane : lanes.ownedBy(gate)) {
-            if (java.util.Objects.equals(lane.far(), target) && lane.ready()) {
-                continue;
-            }
-            takeUpFar(server, lane);
-            RailLane turned = lane.routedTo(target);
-            lanes.put(turned);
-            Trace.log(Trace.RAIL, "lane {} re-routed from {} to {}", lane.id(), lane.far(), target);
-            if (target != null) {
-                layFar(server, turned);
-            }
-        }
-    }
-
-    /**
-     * Lays the far end of every lane joining two gates that has none, now that both are loaded - which is what a
-     * dial between them means. This is also how a far end found blocked, or a stub somebody took up, is tried again:
-     * on the next dial, not under their feet while they are clearing the way.
-     */
-    public static void layBetween(MinecraftServer server, UUID one, UUID other) {
-        RailLaneRegistry lanes = RailLaneRegistry.get(server);
-        for (RailLane lane : lanes.touching(one)) {
-            if (lane.joins(one, other) && !lane.ready()) {
-                layFar(server, lane.state() == RailLaneState.FAR_BLOCKED || lane.state() == RailLaneState.NO_ROUTE
-                        ? lane.withState(RailLaneState.FAR_PENDING) : lane);
-            }
-        }
-    }
-
-    /** Takes a lane up entirely - near end, corridor, far end - and forgets it. */
+    /** Takes a railhead up entirely - its link, its track's portal shape and its corridor - and forgets it. */
     public static void tearDown(MinecraftServer server, RailLane lane, String why) {
+        // Out of its link first, so the railhead at the other end gets its own track back and nothing of it is
+        // taken up with this one.
+        unlink(server, lane);
+        RailLane now = RailLaneRegistry.get(server).get(lane.id());
+        lane = now != null ? now : lane;
         takeUpFar(server, lane);
         takeUpNear(server, lane);
         ServerLevel corridor = RailCorridor.level(server);
@@ -533,10 +634,18 @@ public final class RailWorks {
         }
         RailLaneRegistry lanes = RailLaneRegistry.get(server);
         for (RailLane lane : lanes.all()) {
-            if (lane.state() == RailLaneState.FAR_PENDING && lane.far() != null) {
-                layFar(server, lane);
+            RailLane current = lanes.get(lane.id());
+            if (current == null) {
+                continue;
+            }
+            if (current.state() == RailLaneState.LEGACY) {
+                migrate(server, current);
+            } else {
+                reconcile(server, current);
             }
         }
+        RailRouting.dropForbidden(server);
+        RailRouting.idleFallback(server);
         for (RailLaneRegistry.Cleanup owed : lanes.cleanups()) {
             ServerLevel level = server.getLevel(owed.dimension());
             if (level == null) {

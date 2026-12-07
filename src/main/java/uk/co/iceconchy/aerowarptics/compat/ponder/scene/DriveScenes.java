@@ -82,7 +82,7 @@ public final class DriveScenes {
                 .rightClick();
         scene.idle(10);
         scene.overlay().showText(80)
-                .text("Right-click for the console: pick an anchor, and the drive quotes the cost before committing")
+                .text("Right-click the drive: pick an anchor, and the drive quotes the cost before committing")
                 .pointAt(top)
                 .placeNearTarget()
                 .attachKeyFrame();
@@ -180,7 +180,7 @@ public final class DriveScenes {
                 .rightClick();
         scene.idle(10);
         scene.overlay().showText(90)
-                .text("Every block of the frame acts as the drive: right-click any of them for the console, and a module against any face links to it")
+                .text("Every block of the frame acts as the drive: right-click any of them to open the drive, and a module against any face links to it")
                 .pointAt(util.vector().topOf(corner))
                 .colored(PonderPalette.OUTPUT)
                 .placeNearTarget()

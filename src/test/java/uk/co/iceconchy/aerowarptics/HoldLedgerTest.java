@@ -109,6 +109,30 @@ class HoldLedgerTest {
     }
 
     /**
+     * A ship removed from a level it has already left, under the same UUID, keeps its record where it went.
+     *
+     * <p>Dimensional Sable 1.1.0 moves a ship into another dimension by loading it there first and removing
+     * the original after, both under one UUID. The removal must not throw away the record the arrival wrote.
+     */
+    @Test
+    void aShipRemovedFromALevelItHasLeftIsKeptWhereItWent() {
+        HoldLedger ledger = new HoldLedger();
+        ledger.noteShip(ship(SHIP, NETHER, 0, 0));
+        ledger.putHold(new HoldLedger.ShipHold(new HoldKey(DRIVE, HoldPurpose.FLIGHT), SHIP, OVERWORLD, 9L, 0.0D, 0.0D));
+        ledger.putHold(new HoldLedger.ShipHold(new HoldKey(DRIVE, HoldPurpose.RESIDENCY), SHIP, NETHER, 9L, 0.0D, 0.0D));
+
+        ledger.forgetShipIn(SHIP, OVERWORLD);
+
+        assertEquals(ship(SHIP, NETHER, 0, 0), ledger.ship(SHIP), "the arrival's record was thrown away");
+        assertEquals(1, ledger.holdsOn(SHIP).size());
+        assertEquals(NETHER, ledger.holdsOn(SHIP).get(0).dimension(), "a hold in the level left was kept");
+
+        ledger.forgetShipIn(SHIP, NETHER);
+        assertNull(ledger.ship(SHIP));
+        assertTrue(ledger.holdsOn(SHIP).isEmpty());
+    }
+
+    /**
      * A ship noted again where it already was does not mark the ledger for saving.
      *
      * <p>Every drive, chute and gate aboard a ship notes it about once a second. If each of those dirtied the

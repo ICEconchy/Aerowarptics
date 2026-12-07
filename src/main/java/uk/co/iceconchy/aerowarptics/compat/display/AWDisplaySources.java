@@ -31,8 +31,12 @@ import java.util.List;
  * <p>Only the machines are here. A Warp Anchor and an Astrolabe are mostly static configuration,
  * a Rift Fissure is deliberately invisible to anyone without the goggles, and a Rift Gate Frame has
  * no block entity to read. {@code AWDisplaySourcesTest} checks that this list covers exactly the
- * six machines, so a new one added later fails the suite until it is either wired up or written
- * off deliberately.
+ * machines it names, so a new one added later fails the suite until it is either wired up or
+ * written off deliberately.
+ *
+ * <p>A machine built of more than one block also answers a link on its other blocks, through
+ * {@link AWDisplaySource#registerExtras}: the Collapse Cradle's and Rift Ward's parts, a formed
+ * Drive Extender, and a Rift Wellhead's ports.
  */
 public final class AWDisplaySources {
 

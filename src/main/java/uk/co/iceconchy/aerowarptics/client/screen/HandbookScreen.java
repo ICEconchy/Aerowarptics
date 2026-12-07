@@ -87,6 +87,12 @@ public class HandbookScreen extends AWWindowScreen {
         }
     }
 
+    /** Drawn from its origin, not four pixels outside it as a machine window is. */
+    @Override
+    protected int windowRim() {
+        return 0;
+    }
+
     @Override
     protected void init() {
         setWindowSize(AWLayouts.BOOK_WIDTH, AWLayouts.BOOK_HEIGHT);
@@ -315,13 +321,13 @@ public class HandbookScreen extends AWWindowScreen {
     }
 
     private void drawBook(GuiGraphics graphics, int mouseX, int mouseY, float ticks, float partialTicks) {
-        AWBookStyle.cover(on(graphics), guiLeft, guiTop,
+        AWBookSprites.cover(graphics, guiLeft, guiTop,
                 AWLayouts.BOOK_WIDTH - AWLayout.FRAME, AWLayouts.BOOK_HEIGHT - AWLayout.FRAME);
 
         drawRibbons(graphics, mouseX, mouseY, partialTicks);
 
         Rect spine = LAYOUT.spine();
-        AWBookStyle.spine(on(graphics), guiLeft + spine.x(), guiTop + spine.y(),
+        AWBookSprites.spine(graphics, guiLeft + spine.x(), guiTop + spine.y(),
                 spine.width(), spine.height());
 
         float reveal = AWAnim.clamp((settleTicks + partialTicks) / SETTLE_TICKS);
@@ -423,7 +429,7 @@ public class HandbookScreen extends AWWindowScreen {
                           int mouseX, int mouseY) {
         int left = guiLeft + rect.x();
         int top = guiTop + rect.y();
-        AWBookStyle.page(on(graphics), left, top, rect.width(), rect.height(), spineOnLeft);
+        AWBookSprites.page(graphics, left, top, rect.width(), rect.height(), spineOnLeft);
         if (page == null) {
             return;
         }
@@ -437,7 +443,7 @@ public class HandbookScreen extends AWWindowScreen {
             graphics.drawString(font, title, left + (rect.width() - font.width(title)) / 2, top + 4,
                     ink(AWBookStyle.INK_TITLE, reveal), false);
         }
-        AWBookStyle.ornament(on(graphics), textLeft, top + AWLayouts.BOOK_HEADING - 4, textWidth);
+        AWBookSprites.ornament(graphics, textLeft, top + AWLayouts.BOOK_HEADING - 4, textWidth);
 
         int y = guiTop + words.y();
         if (page.diagram() != GuideDiagram.NONE) {
@@ -482,7 +488,9 @@ public class HandbookScreen extends AWWindowScreen {
         int shown = Math.round(height * wipe);
         if (shown > 0) {
             enableScaledScissor(graphics, left, top, left + width, top + shown);
-            GuideDiagrams.draw(on(graphics), diagram, left, top, width, height, ticks);
+            // Managed, so the hundreds of pen strokes in a sketch go to the screen as one batch rather
+            // than one draw call each. The batch is flushed inside the scissor, which is set already.
+            graphics.drawManaged(() -> GuideDiagrams.draw(on(graphics), diagram, left, top, width, height, ticks));
             graphics.disableScissor();
         }
     }
@@ -499,8 +507,11 @@ public class HandbookScreen extends AWWindowScreen {
         // still on its way in: ink() has a floor under it, so drawing them at zero would leave a mark
         // sitting on the page ahead of the words it belongs to.
         if (alpha > 0.0F) {
+            // A two-figure number is wider than the indent, so it hangs out into the margin rather
+            // than running into its own sentence ("10Offerings"), which is what it did in game.
             String number = entry.step() + ".";
-            graphics.drawString(font, number, left, y, ink(AWBookStyle.RIFT_INK, alpha), false);
+            int x = Math.min(left, left + AWLayouts.BOOK_STEP_INDENT - 2 - font.width(number));
+            graphics.drawString(font, number, x, y, ink(AWBookStyle.INK_TITLE, alpha), false);
         }
         int indent = AWLayouts.BOOK_STEP_INDENT;
         return paragraph(graphics, AWLang.translate(entry.key()).component(),
@@ -549,13 +560,13 @@ public class HandbookScreen extends AWWindowScreen {
 
             boolean hovered = row.contains(mouseX - guiLeft, mouseY - guiTop);
             if (hovered) {
-                graphics.fill(left - 2, guiTop + row.y(), left + row.width() + 2, bottom,
-                        AWAnim.fade(AWBookStyle.RIFT_INK, 0.12F));
+                AWScreenStyle.row(graphics, left - 2, guiTop + row.y(), left + row.width() + 2, bottom,
+                        AWAnim.fade(AWBookStyle.SEPIA, 0.12F));
             }
 
             String title = AWLang.translate(chapter.titleKey()).string();
             String number = String.valueOf(GuideBook.spreadOf(chapter) * 2 + 1);
-            int colour = ink(hovered ? AWBookStyle.RIFT_INK : AWBookStyle.INK, alpha);
+            int colour = ink(hovered ? AWBookStyle.INK_TITLE : AWBookStyle.INK, alpha);
             graphics.drawString(font, title, left, y, colour, false);
             graphics.drawString(font, number, left + row.width() - font.width(number), y,
                     ink(AWBookStyle.INK_SOFT, alpha), false);
@@ -584,7 +595,7 @@ public class HandbookScreen extends AWWindowScreen {
 
             Rect rect = ribbonRect(index);
             int out = Math.round(ribbons[index].get(partialTicks));
-            AWBookStyle.ribbon(on(graphics), guiLeft + rect.x(), guiTop + rect.y(),
+            AWBookSprites.ribbon(graphics, guiLeft + rect.x(), guiTop + rect.y(),
                     rect.width(), rect.height(), out, open);
 
             String label = String.valueOf(index + 1);
@@ -604,9 +615,9 @@ public class HandbookScreen extends AWWindowScreen {
         backArrow.set(canGoBack && back.contains(mouseX - guiLeft, mouseY - guiTop) ? 1.0F : 0.0F);
         forwardArrow.set(canGoOn && forward.contains(mouseX - guiLeft, mouseY - guiTop) ? 1.0F : 0.0F);
 
-        AWBookStyle.turnArrow(on(graphics), guiLeft + back.centreX(), guiTop + back.centreY(),
+        AWBookSprites.turnArrow(graphics, guiLeft + back.centreX(), guiTop + back.centreY(),
                 false, backArrow.get(partialTicks), canGoBack);
-        AWBookStyle.turnArrow(on(graphics), guiLeft + forward.centreX(), guiTop + forward.centreY(),
+        AWBookSprites.turnArrow(graphics, guiLeft + forward.centreX(), guiTop + forward.centreY(),
                 true, forwardArrow.get(partialTicks), canGoOn);
 
         String chapter = AWLang.translate(GuideBook.chapterAt(spread).titleKey()).string();

@@ -342,7 +342,8 @@ public final class RiftEffectManager {
         final int openTicks;
         /** Not final: a collapse cuts the hold short at the moment it happens. See {@link #collapse}. */
         int holdTicks;
-        final int closeTicks;
+        /** Not final: an emergency stop slams the aperture shut faster than it would close. See {@link #slam}. */
+        int closeTicks;
         int age;
         int lastAge;
         /** Ticks left of a hull passing through, which is when the tear gets angry. */
@@ -631,6 +632,18 @@ public final class RiftEffectManager {
         }
 
         /**
+         * Sends the aperture into a collapse a third as long as its own: an emergency stop does not let a rift
+         * close, it shuts it. An aperture already closing is left to finish as it was going - shortening the
+         * close under it would jump the hole a size in one frame.
+         */
+        void slam() {
+            if (!isCollapsing()) {
+                closeTicks = Math.max(3, closeTicks / 3);
+            }
+            collapse();
+        }
+
+        /**
          * 0..1 aperture size: nothing at all while the pane is only cracking, then a hole.
          *
          * <p>The opening half of this is {@link RiftShatter#hole}, which holds at zero for the whole
@@ -815,6 +828,23 @@ public final class RiftEffectManager {
      * Asked each tick it is held, as its size is, so it survives the aperture being opened anew.
      */
     public static void underGlass(long holder) {
+        markUnderGlass(holder);
+    }
+
+    /**
+     * Whether a rift behind glass is drawn whole - face, throat and light - at {@code AFTER_BLOCK_ENTITIES}, before
+     * any translucent terrain. Warp Glass sits on the tripwire layer to be drawn after the translucent stage, but
+     * Sodium draws tripwire inside its own translucent terrain pass, so there the glass wrote depth before the
+     * face and a wellhead's tear vanished from outside its frame (seen in game, 2026-11-22). Drawn before every
+     * translucent layer, the glass blends over the tear whichever pass it lands in. Under a shader pack the same
+     * stage is replayed by {@link AfterShaders} against the depth from before any glass, so there it is true in the
+     * replay and false inside the pack's own frame, where nothing of a rift is drawn.
+     */
+    public static boolean glassEarly() {
+        return !AfterShaders.drawsLate() || AfterShaders.replaying();
+    }
+
+    private static void markUnderGlass(long holder) {
         for (ActiveRift rift : ACTIVE) {
             if (rift.holder == holder) {
                 rift.underGlass = true;
@@ -941,6 +971,15 @@ public final class RiftEffectManager {
         if (rift != null) {
             rift.collapse();
         }
+    }
+
+    /** Slams the aperture at this position shut - see {@link ActiveRift#slam}. Whether there was one to slam. */
+    public static boolean slam(Vec3 centre) {
+        ActiveRift rift = nearest(centre);
+        if (rift != null) {
+            rift.slam();
+        }
+        return rift != null;
     }
 
     /**
@@ -1146,7 +1185,12 @@ public final class RiftEffectManager {
         }
         boolean membranePass = event.getStage() == RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS;
         boolean firePass = event.getStage() == RenderLevelStageEvent.Stage.AFTER_PARTICLES;
-        if (!membranePass && !firePass) {
+        // A rift behind glass is drawn whole before any translucent terrain - see glassEarly.
+        boolean glassPass = event.getStage() == RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES && glassEarly();
+        if (!membranePass && !firePass && !glassPass) {
+            return;
+        }
+        if (glassPass && ACTIVE.stream().noneMatch(rift -> rift.underGlass)) {
             return;
         }
 
@@ -1161,13 +1205,28 @@ public final class RiftEffectManager {
         MultiBufferSource.BufferSource buffers = AfterShaders.buffers();
         Matrix4f matrix = poseStack.last().pose();
 
-        if (membranePass) {
+        if (glassPass) {
+            // Face, throat and light of every rift behind glass, ahead of the glass whichever pass it lands in.
+            VertexConsumer consumer = buffers.getBuffer(AWRenderTypes.RIFT_MEMBRANE);
+            for (ActiveRift rift : ACTIVE) {
+                if (rift.underGlass && rift.surface != ThemeLook.Surface.END_SKY) {
+                    drawThroat(consumer, matrix, rift, partialTick);
+                    drawFace(consumer, matrix, rift, partialTick);
+                }
+            }
+            buffers.endBatch(AWRenderTypes.RIFT_MEMBRANE);
+            drawLight(buffers, matrix, partialTick, eye, true);
+        } else if (membranePass) {
+            boolean early = glassEarly();
             // The face goes down with the world's blocks so it can occlude them. Throat first, then
             // the face over its mouth: the face is what a viewer looking straight down the aperture
             // sees, and it must win.
             VertexConsumer consumer = buffers.getBuffer(AWRenderTypes.RIFT_MEMBRANE);
             boolean endSky = false;
             for (ActiveRift rift : ACTIVE) {
+                if (early && rift.underGlass) {
+                    continue;
+                }
                 if (rift.surface == ThemeLook.Surface.END_SKY) {
                     endSky = true;
                     continue;
@@ -1204,15 +1263,6 @@ public final class RiftEffectManager {
             // hold the very hull they are there to hide, and the lens would draw it bent round the rift for
             // everyone to see. Taken after, it can only move about what was already on screen. See GravityLens.
             GravityLens.draw(ACTIVE, buffers, camera, partialTick);
-
-            // And the light of any rift that hangs behind glass, now rather than after the particles - see
-            // drawLight for why.
-            for (ActiveRift rift : ACTIVE) {
-                if (rift.underGlass) {
-                    drawLight(buffers, matrix, partialTick, eye, true);
-                    break;
-                }
-            }
         } else {
             drawLight(buffers, matrix, partialTick, eye, false);
         }

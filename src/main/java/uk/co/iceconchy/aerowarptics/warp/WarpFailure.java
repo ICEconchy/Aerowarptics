@@ -187,7 +187,14 @@ public enum WarpFailure implements StringRepresentable {
      * Dimensional Sable rebuilds the vessel in the other level and knows nothing of the strand, nor of what
      * hangs on it. Refused at the mooring, free. Appended.
      */
-    DIMENSION_ROPED("dimension_roped");
+    DIMENSION_ROPED("dimension_roped"),
+
+    /**
+     * Somebody pressed an Emergency Button bound to this drive. Not a failure of the warp's: the warp was
+     * stopped on purpose, and what it costs - every drop of charge and the tier's whole cooldown, uncooled - is
+     * the drive's emergency ending, not the abort's penalty. Appended.
+     */
+    EMERGENCY_STOP("emergency_stop");
 
     private final String name;
 
@@ -217,7 +224,8 @@ public enum WarpFailure implements StringRepresentable {
                  DESTINATION_TOO_FAR, DIMENSION_UNSUPPORTED, UNAUTHORISED, AIRSHIP_ALREADY_WARPING,
                  BEACON_UNBOUND, BEACON_DRIVE_MISSING, DIMENSION_NO_ROOM, DIMENSION_TOO_TALL,
                  FOLD_CALLED_OFF, FLOTILLA_NOT_READY, SHIP_OUT_OF_REACH, SHIP_FASTENED,
-                 NO_FREE_BERTH, BERTH_TOO_SMALL, BERTH_FORBIDDEN, BERTH_OBSTRUCTED, DIMENSION_ROPED -> false;
+                 NO_FREE_BERTH, BERTH_TOO_SMALL, BERTH_FORBIDDEN, BERTH_OBSTRUCTED, DIMENSION_ROPED,
+                 EMERGENCY_STOP -> false;
             default -> true;
         };
     }

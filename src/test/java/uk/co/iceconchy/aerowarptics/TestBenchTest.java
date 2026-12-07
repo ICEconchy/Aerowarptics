@@ -295,45 +295,6 @@ class TestBenchTest {
     }
 
     /**
-     * The ground the mod lays every lane's far end on is left empty.
-     *
-     * <p>A stub comes out of the far gate's matching column and an apron of straight track comes off the stub.
-     * Track already standing there is somebody else's, and the bench must not be the one to put it there. Where the
-     * far end lands is not guessed: the lane's own near end and the routed gate's shape go through
-     * {@link RailLaneMap#far}, which is the same arithmetic the mod runs.
-     */
-    @Test
-    void theRailBenchLeavesEveryLanesStubAndApronToTheMod() {
-        Placed bench = lay(RAILS);
-        Map<BlockPos, RiftGateShape> shapes = openings(bench);
-        Map<BlockPos, String> ids = written(GATE_ID);
-        Map<BlockPos, String> routes = written(DESTINATION);
-        Map<String, BlockPos> byId = new HashMap<>();
-        ids.forEach((controller, id) -> byId.put(id, controller));
-        int apron = configured("apronLength");
-
-        List<Lane> lanes = lanes(bench);
-        assertFalse(lanes.isEmpty());
-        for (Lane lane : lanes) {
-            String route = routes.get(lane.controller());
-            assertNotNull(route, "the gate at " + lane.controller() + " has a lane run into it but no route, so the"
-                    + " mod would never lay its far end");
-            BlockPos far = byId.get(route);
-            assertNotNull(far, "the route written at " + lane.controller() + " names no gate this bench builds");
-            RailLaneMap.Far landing = RailLaneMap.far(lane.shape(), lane.near(), shapes.get(far), apron);
-            assertNotNull(landing, "the routed gate for " + lane.controller() + " has no opening to come out of");
-
-            List<BlockPos> theirs = new ArrayList<>(landing.apron());
-            theirs.add(landing.stub());
-            for (BlockPos pos : theirs) {
-                assertFalse(bench.blocks().containsKey(pos),
-                        "the bench lays " + bench.blocks().get(pos) + " at " + pos + ", where the mod lays the far"
-                                + " end of the lane entering " + lane.near().cell());
-            }
-        }
-    }
-
-    /**
      * Every motor the bench stands up turns fast enough to hold a gate open.
      *
      * <p>A Creative Motor makes 16 rpm where it is left alone and a gate wants 32, so the bench sets each one by

@@ -1,6 +1,10 @@
 package uk.co.iceconchy.aerowarptics.compat.display;
 
+import com.simibubi.create.api.behaviour.display.DisplaySource;
+import com.simibubi.create.content.redstone.displayLink.DisplayLinkContext;
 import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import uk.co.iceconchy.aerowarptics.drive.DriveAssembly;
 import uk.co.iceconchy.aerowarptics.drive.RiftDriveBlockEntity;
 import uk.co.iceconchy.aerowarptics.registry.AWBlockEntities;
 
@@ -23,6 +27,11 @@ import uk.co.iceconchy.aerowarptics.registry.AWBlockEntities;
  * <p>The actual eight-case switch lives in {@link DriveReadout}, shared with
  * {@link RiftModulatorDisplaySource} - a link pointed at the drive itself and one pointed at a
  * Modulator bolted beside it report the same drive the same way.
+ *
+ * <p>A link on a formed <b>Drive Extender</b> reads the drive too, as a comparator and the goggles do. A drive
+ * built out to a cube can be walled in by its extenders on every face, and a link that could only read the drive
+ * block itself would then have nowhere to go but a Modulator. A loose extender offers the source but reads as no
+ * drive, which clears the target.
  */
 public class RiftDriveDisplaySource extends AWDisplaySource<RiftDriveBlockEntity> {
 
@@ -40,6 +49,17 @@ public class RiftDriveDisplaySource extends AWDisplaySource<RiftDriveBlockEntity
     @Override
     protected boolean numeric(int mode) {
         return DriveReadout.numeric(mode);
+    }
+
+    @Override
+    public void registerExtras() {
+        DisplaySource.BY_BLOCK_ENTITY.add(AWBlockEntities.DRIVE_EXTENDER.get(), this);
+    }
+
+    /** The drive itself, or the drive a formed extender belongs to - {@link DriveAssembly#driveAt} answers both. */
+    @Override
+    protected BlockEntity source(DisplayLinkContext context) {
+        return DriveAssembly.driveAt(context.level(), context.getSourcePos());
     }
 
     @Override

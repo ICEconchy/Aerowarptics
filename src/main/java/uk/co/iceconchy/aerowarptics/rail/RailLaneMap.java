@@ -3,24 +3,15 @@ package uk.co.iceconchy.aerowarptics.rail;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import org.jetbrains.annotations.Nullable;
-import uk.co.iceconchy.aerowarptics.gate.GateTraversal;
 import uk.co.iceconchy.aerowarptics.gate.RiftGateShape;
 
-import java.util.ArrayList;
-import java.util.List;
 
 /**
- * Where a lane's track meets each of its two gates.
+ * Where a railhead's track meets its gate: which cell of the opening a straight track run up to the gate points into,
+ * or why it may not be a railhead at all.
  *
- * <p>Pure: shapes and block positions in, block positions out, no level. A lane is laid by Create at the near
- * end - a player runs straight track up to a cell of the opening and Create asks this mod where the far side of
- * that "portal" is - and by this mod at the far end, so the two have to agree on which cell of the far gate a
- * train comes out of, which way it is facing, and where the stub of track it comes out onto stands.
- *
- * <p>They agree by doing what a person walking through does: {@link GateTraversal#map} carries a traveller across
- * as a fraction of each opening and a turn of everything else, with the handedness fixed by
- * {@link GateTraversal#spanSign}. A lane is the same crossing pinned to whole blocks - the column it enters is
- * carried across as a fraction, and it leaves on the bottom of that column on the side the train was heading.
+ * <p>Pure: shapes and block positions in, cells and refusals out, no level. A railhead runs into the bottom row of the
+ * opening, straight through it rather than along it.
  */
 public final class RailLaneMap {
 
@@ -47,17 +38,6 @@ public final class RailLaneMap {
     public record Near(BlockPos cell, int across, Direction heading) {
     }
 
-    /**
-     * The far end of a lane.
-     *
-     * @param cell    the far gate's cell a train comes out of
-     * @param heading which way it is going as it comes out
-     * @param stub    where the portal track bound to the corridor stands, just outside that cell
-     * @param apron   straight track laid on from the stub, for players to build from
-     */
-    public record Far(BlockPos cell, Direction heading, BlockPos stub, List<BlockPos> apron) {
-    }
-
     /** A lane's near end, or why it cannot have one. Exactly one of the two is set. */
     public record NearResult(@Nullable Near near, @Nullable Refusal refusal) {
     }
@@ -82,34 +62,6 @@ public final class RailLaneMap {
             return new NearResult(null, Refusal.NOT_BOTTOM_ROW);
         }
         return new NearResult(new Near(cell.immutable(), across, towardPortal), null);
-    }
-
-    /**
-     * Where a lane entering {@code from} at {@code near} comes out of {@code to}.
-     *
-     * @return the far end, or {@code null} if {@code to} has no opening at all
-     */
-    @Nullable
-    public static Far far(RiftGateShape from, Near near, RiftGateShape to, int apronLength) {
-        double fraction = from.acrossFraction(near.cell().getCenter()) * GateTraversal.spanSign(from, to);
-        int wanted = (int) Math.floor(fraction * to.halfWidth() + to.halfWidth());
-        wanted = Math.max(0, Math.min(to.width() - 1, wanted));
-        int column = nearestColumnWithOpening(to, wanted);
-        if (column < 0) {
-            return null;
-        }
-        int up = lowestOpen(to, column);
-        BlockPos cell = cellAt(to, column, up);
-
-        // The side a train comes out of mirrors the side it went in through, as a walker's does: heading
-        // along the positive normal of one gate is heading along the positive normal of the other.
-        Direction heading = Direction.fromAxisAndDirection(to.normal(), near.heading().getAxisDirection());
-        BlockPos stub = cell.relative(heading);
-        List<BlockPos> apron = new ArrayList<>(Math.max(0, apronLength));
-        for (int step = 1; step <= apronLength; step++) {
-            apron.add(stub.relative(heading, step));
-        }
-        return new Far(cell, heading, stub, List.copyOf(apron));
     }
 
     /** The cell of an opening a column and a height name. */

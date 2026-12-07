@@ -56,16 +56,10 @@ public class RiftWardScreen extends AbstractSimiScreen {
         }
     }
 
-    private static final int STONE = 0xE8_2A2336;
-    private static final int PATINA_DARK = 0xFF_27554B;
-    private static final int PATINA_LIGHT = 0xFF_70B698;
-    private static final int BRASS_DARK = 0xFF_7A6038;
-    private static final int BRASS = 0xFF_B08D57;
     private static final int BRASS_LIGHT = 0xFF_D8B068;
     private static final int TEXT = 0xFF_E6E1D6;
     private static final int FAINT = 0xFF_8E86A0;
     private static final int GLYPH = 0xFF_A060F0;
-    private static final int INK = 0xFF_2A1C0C;
 
     /** How steeply the camera looks down on a field, in radians above the horizon, and which way round it starts. */
     private static final float CAMERA_PITCH = 1.0F;
@@ -124,7 +118,7 @@ public class RiftWardScreen extends AbstractSimiScreen {
         nameBox = null;
         if (tab == Tab.WHO && mode.usesNetworks()) {
             Rect box = sidebar.nameBox();
-            nameBox = new EditBox(font, box.x(), box.y(), box.width(), box.height(),
+            nameBox = new AWEditBox(font, box.x(), box.y(), box.width(), box.height(),
                     AWLang.translate("gui.rift_ward.network").component());
             nameBox.setMaxLength(NetworkRules.NAME_MAX);
             nameBox.setValue(typed);
@@ -370,12 +364,9 @@ public class RiftWardScreen extends AbstractSimiScreen {
         int x = frame.x();
         int w = frame.width();
         int h = frame.height();
-        graphics.fill(x, 0, x + w, h, STONE);
-        graphics.fill(x, 0, x + 2, h, PATINA_DARK);
-        graphics.fill(x, 0, x + 1, h, PATINA_LIGHT);
         // The strip's seam is lit as the machine is: dark off, low while the field stands, dull while it is down.
         float lit = !ward.enabled() ? 0.0F : ward.standing() ? 0.75F : 0.25F;
-        graphics.fill(x + 4, 4, x + 5, h - 4, AWAnim.blend(0xFF_2A1838, GLYPH, lit));
+        AWRelicStyle.sidebar(graphics, x, w, h, true, AWAnim.blend(AWRelicStyle.UNLIT, GLYPH, lit));
 
         graphics.drawString(font, AWLang.translate("gui.rift_ward.title").component(), side.header().x(),
                 side.header().y() + 2, BRASS_LIGHT, false);
@@ -383,11 +374,8 @@ public class RiftWardScreen extends AbstractSimiScreen {
         for (int i = 0; i < side.tabs().size(); i++) {
             Rect rect = side.tabs().get(i);
             boolean on = Tab.values()[i] == tab;
-            graphics.fill(rect.x(), rect.y(), rect.right() - 1, rect.bottom(), on ? BRASS : BRASS_DARK);
-            graphics.fill(rect.x(), rect.y(), rect.right() - 1, rect.y() + 1, on ? BRASS_LIGHT : BRASS);
             Component label = AWLang.translate("gui.rift_ward.tab." + Tab.values()[i].key).component();
-            graphics.drawString(font, label, rect.x() + (rect.width() - font.width(label)) / 2, rect.y() + 3,
-                    on ? INK : 0xFF_E8D8B0, false);
+            AWRelicStyle.tab(graphics, font, rect.x(), rect.y(), rect.width(), rect.height(), label, on);
         }
         if (tab == Tab.FIELD) {
             drawField(graphics, side.rows());
@@ -432,7 +420,7 @@ public class RiftWardScreen extends AbstractSimiScreen {
                 : (radius - WardRules.MIN_RADIUS) / (float) (most() - WardRules.MIN_RADIUS);
         AWScreenStyle.bar(graphics, track.x(), track.y(), track.width(), track.height(), fraction, AWScreenStyle.ACCENT_DIM);
         int knob = track.x() + Math.round(track.width() * AWAnim.clamp(fraction));
-        graphics.fill(knob - 2, track.y() - 2, knob + 2, track.bottom() + 2, AWScreenStyle.ACCENT);
+        AWScreenStyle.knob(graphics, knob, track.y() - 2, track.bottom() + 2, AWScreenStyle.ACCENT);
 
         toggle(graphics, rows.get(4), AWLang.translate(enabled ? "gui.rift_ward.on" : "gui.rift_ward.off").component(),
                 enabled);
@@ -453,8 +441,7 @@ public class RiftWardScreen extends AbstractSimiScreen {
         } else {
             button(graphics, side.add(), AWLang.translate("gui.rift_ward.add").component(),
                     names.size() < WardRules.MOST_NETWORKS);
-            graphics.fill(list.x(), list.y(), list.right(), list.bottom(), 0xFF_16121B);
-            AWScreenStyle.frame(graphics, list.x(), list.y(), list.width(), list.height(), BRASS_DARK);
+            AWRelicStyle.well(graphics, list.x() + 1, list.y() + 1, list.width() - 2, list.height() - 2);
             if (names.isEmpty()) {
                 graphics.drawString(font, AWLang.translate("gui.rift_ward.none_named").component(), list.x() + 4,
                         list.y() + 5, FAINT, false);
@@ -488,19 +475,13 @@ public class RiftWardScreen extends AbstractSimiScreen {
     }
 
     private void button(GuiGraphics graphics, Rect rect, Component label, boolean active) {
-        graphics.fill(rect.x(), rect.y(), rect.right(), rect.bottom(), active ? BRASS : BRASS_DARK);
-        graphics.fill(rect.x(), rect.y(), rect.right(), rect.y() + 1, active ? BRASS_LIGHT : BRASS);
-        graphics.fill(rect.x(), rect.bottom() - 1, rect.right(), rect.bottom(), 0xFF_4A3820);
-        String shown = AWScreenStyle.trim(font, label.getString(), rect.width() - 4);
-        graphics.drawString(font, shown, rect.x() + (rect.width() - font.width(shown)) / 2,
-                rect.y() + (rect.height() - 8) / 2, active ? INK : 0xFF_6A5A40, false);
+        AWRelicStyle.button(graphics, font, rect.x(), rect.y(), rect.width(), rect.height(), label, active);
     }
 
     /** A switch: a small lamp, lit or not, and what it switches. */
     private void toggle(GuiGraphics graphics, Rect row, Component label, boolean on) {
         int y = row.y() + (row.height() - 10) / 2;
-        graphics.fill(row.x(), y, row.x() + 10, y + 10, BRASS_DARK);
-        graphics.fill(row.x() + 1, y + 1, row.x() + 9, y + 9, on ? GLYPH : 0xFF_16121B);
+        AWRelicStyle.lamp(graphics, row.x(), y, on);
         graphics.drawString(font, AWScreenStyle.trim(font, label.getString(), row.width() - 14), row.x() + 14, y + 1,
                 on ? TEXT : FAINT, false);
     }

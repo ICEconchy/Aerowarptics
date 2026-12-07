@@ -54,12 +54,16 @@ public final class ShipWatch implements SubLevelObserver {
         }
         HoldLedger.ShipRecord known = ledger.ship(ship.getUniqueId());
         if (reason == SubLevelRemovalReason.REMOVED) {
-            // Taken apart, or rebuilt somewhere else by a crossing under a new id. Sable drops its tickets
-            // with it; nothing will ever reach for it again.
+            // Taken apart, or moved into another level by a crossing. Sable drops its tickets here with it.
+            // Dimensional Sable 1.0.x rebuilt a crossing ship under a new id, so nothing would ever reach for
+            // this one again; 1.1.0 keeps the id, and has already put the ship in the other level by now - so
+            // only what was in this level is forgotten.
             if (known != null || !ledger.holdsOn(ship.getUniqueId()).isEmpty()) {
-                ledger.forgetShip(ship.getUniqueId());
-                Trace.log(Trace.HOLD, "ship {} ('{}') removed from {} - forgotten", ship.getUniqueId(),
-                        known == null ? "" : known.name(), level.dimension().location());
+                ledger.forgetShipIn(ship.getUniqueId(), level.dimension());
+                boolean movedOn = known != null && !known.dimension().equals(level.dimension());
+                Trace.log(Trace.HOLD, "ship {} ('{}') removed from {} - {}", ship.getUniqueId(),
+                        known == null ? "" : known.name(), level.dimension().location(),
+                        movedOn ? "kept, now in " + known.dimension().location() : "forgotten");
             }
             return;
         }

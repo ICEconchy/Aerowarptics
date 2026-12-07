@@ -6,9 +6,11 @@ import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.InteractionResult;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelReader;
@@ -121,20 +123,28 @@ public class RiftPortalBlock extends Block {
     }
 
     /**
-     * A cell with a lane running through it is a door into the corridor, not only a way across to the far gate.
+     * A cell with a lane running through it is a door into the corridor, for somebody holding a wrench.
      *
-     * <p>Only those cells: the bottom row a train goes in at. Anywhere else in the opening a right-click is
-     * nothing, and the pane stays what it has always been - something to walk into. See {@link CorridorDoor}.
+     * <p>Only those cells - the bottom row a train goes in at - and only with a wrench, in any game mode: the door
+     * is a way in to see to a train, which is a wrench's business, not something an empty hand stumbles into.
+     * Anywhere else, or with anything else in hand, the click goes on as it would have, and the pane stays what it
+     * has always been - something to walk into. A shut gate has no door: its socket is not a pane. See
+     * {@link CorridorDoor}.
      */
     @Override
-    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player,
-                                               BlockHitResult hit) {
+    protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
+                                              Player player, InteractionHand hand, BlockHitResult hit) {
+        if (!CorridorDoor.isKey(stack)) {
+            return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+        }
         if (level instanceof ServerLevel serverLevel && player instanceof ServerPlayer serverPlayer) {
-            return CorridorDoor.enter(serverLevel, pos, serverPlayer);
+            return CorridorDoor.enter(serverLevel, pos, serverPlayer).consumesAction()
+                    ? ItemInteractionResult.SUCCESS
+                    : ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
         }
         // Most of an opening is not a lane's cell, and only the server knows which are, so the client leaves the
         // click alone rather than swallowing every one of them.
-        return InteractionResult.PASS;
+        return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
     }
 
     /**

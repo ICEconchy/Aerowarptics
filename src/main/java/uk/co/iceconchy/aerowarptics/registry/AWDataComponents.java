@@ -39,6 +39,17 @@ public final class AWDataComponents {
                     .build());
 
     /**
+     * The drive an Emergency Button stops. The beacon's record again, for the same reason - and carried from the
+     * item into the placed block and back out onto the item it drops, so a button can be moved without going back
+     * to the drive.
+     */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<RiftBeaconBinding>> EMERGENCY_BINDING =
+            COMPONENTS.register("emergency_binding", () -> DataComponentType.<RiftBeaconBinding>builder()
+                    .persistent(RiftBeaconBinding.CODEC)
+                    .networkSynchronized(RiftBeaconBinding.STREAM_CODEC)
+                    .build());
+
+    /**
      * Where a Ship's Compass last knew its ship to be. Worked out on the server, which knows where ships are,
      * and read by the needle on the client, which does not.
      */

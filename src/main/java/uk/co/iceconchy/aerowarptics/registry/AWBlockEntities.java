@@ -102,6 +102,16 @@ public final class AWBlockEntities {
                             uk.co.iceconchy.aerowarptics.bond.RiftBondBlockEntity::new, AWBlocks.RIFT_BOND.get())
                     .build(null));
 
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<uk.co.iceconchy.aerowarptics.button.EmergencyButtonBlockEntity>> EMERGENCY_BUTTON =
+            BLOCK_ENTITIES.register("emergency_button", () -> BlockEntityType.Builder.<uk.co.iceconchy.aerowarptics.button.EmergencyButtonBlockEntity>of(
+                            uk.co.iceconchy.aerowarptics.button.EmergencyButtonBlockEntity::new, AWBlocks.EMERGENCY_BUTTON.get())
+                    .build(null));
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<uk.co.iceconchy.aerowarptics.button.PedestalButtonBlockEntity>> PEDESTAL_BUTTON =
+            BLOCK_ENTITIES.register("pedestal_button", () -> BlockEntityType.Builder.<uk.co.iceconchy.aerowarptics.button.PedestalButtonBlockEntity>of(
+                            uk.co.iceconchy.aerowarptics.button.PedestalButtonBlockEntity::new, AWBlocks.PEDESTAL_BUTTON.get())
+                    .build(null));
+
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<uk.co.iceconchy.aerowarptics.berth.BerthBlockEntity>> BERTH =
             BLOCK_ENTITIES.register("berth", () -> BlockEntityType.Builder.<uk.co.iceconchy.aerowarptics.berth.BerthBlockEntity>of(
                             uk.co.iceconchy.aerowarptics.berth.BerthBlockEntity::new, AWBlocks.BERTH.get())

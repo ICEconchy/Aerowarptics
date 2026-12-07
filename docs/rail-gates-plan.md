@@ -1,5 +1,12 @@
 # Rail gates: Create trains through Rift Gates
 
+## 2026-11-19: far stubs replaced by railheads linked on demand
+
+The one-route-per-gate model below (a far stub and apron laid out of the routed gate) is gone. A track run into a gate
+is its railhead, the way in and the way out; a schedule naming a station beyond a gate gets the gates it needs linked
+(`RailRouting`), and Create paths the rest. See the "Trains route through gates by railheads linked on demand" entry
+in `AGENTS.md`. Built and unit-tested, not yet seen in game. Everything below is the record of the first build.
+
 ## Status (2026-10-18)
 
 Built, unit-tested, and run in game through the Minecraft MCP (flat creative world, one player, one train).
@@ -54,6 +61,13 @@ Built, unit-tested, and run in game through the Minecraft MCP (flat creative wor
   It shows no train, as Create's own train scenes show none: a Ponder level has no track graph to bind a
   carriage to. Ten lines cover the route, the row, the far apron, the self-dial and who pays, dialling ahead,
   the gate shutting behind the last carriage, and the redstone hold. **Not watched in game.**
+- **The far end turns towards track already there (2026-11-06).** Reported as "the schedule can't find the station
+  through a portal": a station's line ran up to the far gate's other side, the lane came out of the mirrored side,
+  and the two were never joined, so the station was on a separate graph. Now the lane comes out of the side with
+  track in line (within 32 blocks, nothing in the way) nearer than any on the mirrored side; otherwise the
+  mirrored side as before. Still only `apronLength` blocks are laid. Straight track already in the stub's place
+  becomes the stub. **Seen in game:** the lane re-laid on the next dial, took over the first block of the
+  station's line, and a scheduled train ran from Start to End through it.
 - **Built beyond the plan:** the corridor's sky, a violet void with the free cruise's starlines while riding
   (`client/fx/CorridorView`).
 - **Stations stayed off the graph entirely until 2026-10-25, so no schedule ever worked through a gate.** Reported
@@ -75,9 +89,11 @@ Built, unit-tested, and run in game through the Minecraft MCP (flat creative wor
   With that fixed, two more cases went: a derailed train is lifted back on and driven out instead of being left
   (there is no player who can reach it to pick it up), and anything else loose in a corridor is put out - never a
   carriage, never a rider, because a train goes out whole or not at all. And because the person who could drive a
-  stopped train out was the one person who could not get to it, a gate with a lane is now a door: right-click the
-  cell the rails go into, open or shut, and you step in beside the track at that gate's end; right-click either
-  mouth and you are back where you clicked. Three minutes by default (`visitTicks`), counted down on the view.
+  stopped train out was the one person who could not get to it, an open gate with a lane is now a door: holding a
+  wrench, right-click the pane in the cell the rails go into and you step in beside the track at that gate's end;
+  right-click the mouth at either end and you come out on that end's gate's track, facing away. Three minutes by
+  default (`visitTicks`), counted down on the view. (Reworked 2026-11-02 at the owner's word: the first version
+  worked empty-handed, through a shut gate's socket too, and sent everybody back to where they came in.)
 - **A corridor now sends a stalled train on (2026-10-25), which the plan had no answer for.** Found in game on the
   rail test bench, driving by hand: a rider knocked off the controls mid-crossing leaves the train with no driver
   and no navigation, `Train.tickPassiveSlowdown` stops it, and it stands in the corridor for good - nobody can

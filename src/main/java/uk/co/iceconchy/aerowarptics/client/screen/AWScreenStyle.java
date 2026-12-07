@@ -1,10 +1,9 @@
 package uk.co.iceconchy.aerowarptics.client.screen;
 
-import net.createmod.catnip.gui.element.BoxElement;
-import net.createmod.catnip.theme.Color;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 
@@ -15,6 +14,11 @@ import net.neoforged.api.distmarker.OnlyIn;
  * copying hex codes at each other, so the palette and every shape they draw live here. The rule for
  * adding to it: if a screen needs a thing twice, or two screens need it once, it belongs in this file.
  *
+ * <p>Every shape is a sprite from the {@code panel/} family ({@link AWSprites}), painted by
+ * {@code tools/gui_sprites.py}: the window, the recesses, the bars, the markers. The ones whose colour is
+ * a reading - a bar's fill, a pill, an outline - are white masks tinted at draw time; the rest are
+ * painted. The colours below are for text and for those tints.
+ *
  * <p>Colour is doing real work here rather than decoration. Purple is the rift and everything that
  * belongs to it; brass is the machine; teal means yes and red means no. A reader should be able to
  * tell whether a screen is happy without reading a word of it.
@@ -23,12 +27,6 @@ import net.neoforged.api.distmarker.OnlyIn;
 public final class AWScreenStyle {
 
     // ---------------------------------------------------------------- palette
-
-    public static final Color PANEL = new Color(0xDD_16_12_1B, true);
-    public static final Color BORDER_TOP = new Color(0xFF_5C_4A_36, true);
-    public static final Color BORDER_BOTTOM = new Color(0xFF_2E_25_1B, true);
-    public static final Color INSET = new Color(0xCC_0D_0B_12, true);
-    public static final Color INSET_BORDER = new Color(0x66_3B_31_24, true);
 
     public static final int TITLE = 0xFF_D9_C3_92;
     public static final int LABEL = 0xFF_7C_6C_57;
@@ -47,29 +45,65 @@ public final class AWScreenStyle {
     /** A hairline between two blocks of content inside one panel. */
     public static final int RULE = 0x33_7C_6C_57;
 
+    // ---------------------------------------------------------------- sprites
+
+    private static final ResourceLocation WINDOW = AWSprites.id("panel/window");
+    private static final ResourceLocation INSET = AWSprites.id("panel/inset");
+    private static final ResourceLocation RULE_SPRITE = AWSprites.id("panel/rule");
+    private static final ResourceLocation BAR_TRACK = AWSprites.id("panel/bar_track");
+    private static final ResourceLocation BAR_FILL = AWSprites.id("panel/bar_fill_mask");
+    private static final ResourceLocation BAR_SHINE = AWSprites.id("panel/bar_shine");
+    private static final ResourceLocation BAR_GLINT = AWSprites.id("panel/bar_glint");
+    private static final ResourceLocation MARKER_MET = AWSprites.id("panel/marker_met");
+    private static final ResourceLocation MARKER_UNMET = AWSprites.id("panel/marker_unmet");
+    private static final ResourceLocation CHECK = AWSprites.id("panel/check_mask");
+    private static final ResourceLocation CHECK_ON = AWSprites.id("panel/check_on_mask");
+    private static final ResourceLocation SELECTION = AWSprites.id("panel/selection_mask");
+    private static final ResourceLocation SCROLL_TRACK = AWSprites.id("panel/scroll_track");
+    private static final ResourceLocation SCROLL_THUMB = AWSprites.id("panel/scroll_thumb");
+    private static final ResourceLocation ROW = AWSprites.id("panel/row_mask");
+    private static final ResourceLocation DROPDOWN = AWSprites.id("panel/dropdown");
+    private static final ResourceLocation OUTLINE = AWSprites.id("panel/outline_mask");
+    private static final ResourceLocation CHEVRON_DOWN = AWSprites.id("panel/chevron_down_mask");
+    private static final ResourceLocation CHEVRON_UP = AWSprites.id("panel/chevron_up_mask");
+    private static final ResourceLocation ARROW_LEFT = AWSprites.id("panel/arrow_left_mask");
+    private static final ResourceLocation ARROW_RIGHT = AWSprites.id("panel/arrow_right_mask");
+    private static final ResourceLocation PILL = AWSprites.id("panel/pill_mask");
+    private static final ResourceLocation KNOB = AWSprites.id("panel/knob_mask");
+    private static final ResourceLocation FIELD = AWSprites.id("panel/text_field");
+    private static final ResourceLocation FIELD_LIT = AWSprites.id("panel/text_field_highlighted");
+
     private AWScreenStyle() {
     }
 
     // ----------------------------------------------------------------- panels
 
-    /** The outer window every screen sits in. */
+    /**
+     * The outer window every screen sits in.
+     *
+     * <p>The sprite covers the pixels Catnip's box used to: {@link AWLayout#FRAME} split evenly round the
+     * declared size, so a window {@code width} across is drawn from four pixels left of its origin and is
+     * {@code width} wide. The layouts were all written to that, and none of them had to move.
+     */
     public static void window(GuiGraphics graphics, int left, int top, int width, int height) {
-        new BoxElement()
-                .withBackground(PANEL)
-                .gradientBorder(BORDER_TOP, BORDER_BOTTOM)
-                .at(left, top)
-                .withBounds(width - AWLayout.FRAME, height - AWLayout.FRAME)
-                .render(graphics);
+        int half = AWLayout.FRAME / 2;
+        AWSprites.draw(graphics, WINDOW, left - half, top - half, width, height);
     }
 
-    /** A recessed area inside the window: a list, a readout block, a chart. */
+    /** The same window, filling exactly the rectangle given: for a screen that lays out its own box. */
+    public static void windowAt(GuiGraphics graphics, int left, int top, int width, int height) {
+        AWSprites.draw(graphics, WINDOW, left, top, width, height);
+    }
+
+    /**
+     * A recessed area inside the window: a list, a readout block, a chart.
+     *
+     * <p>Four pixels out from the rectangle given, as Catnip's box drew it, so content laid out against
+     * the old recess still sits where it did inside this one.
+     */
     public static void inset(GuiGraphics graphics, int left, int top, int width, int height) {
-        new BoxElement()
-                .withBackground(INSET)
-                .flatBorder(INSET_BORDER)
-                .at(left, top)
-                .withBounds(width, height)
-                .render(graphics);
+        int half = AWLayout.FRAME / 2;
+        AWSprites.draw(graphics, INSET, left - half, top - half, width + AWLayout.FRAME, height + AWLayout.FRAME);
     }
 
     /**
@@ -86,9 +120,27 @@ public final class AWScreenStyle {
                 rect.height());
     }
 
+    /** The box a drop-down list opens in, over whatever is under it. */
+    public static void dropdown(GuiGraphics graphics, int left, int top, int width, int height) {
+        AWSprites.draw(graphics, DROPDOWN, left, top, width, height);
+    }
+
+    /** A box that holds a value to pick or type: the text box's own sprite, brighter while it has the eye. */
+    public static void field(GuiGraphics graphics, int left, int top, int width, int height, boolean lit) {
+        AWSprites.draw(graphics, lit ? FIELD_LIT : FIELD, left, top, width, height);
+    }
+
     /** A hairline across a panel, for separating a title from what it titles. */
     public static void rule(GuiGraphics graphics, int left, int top, int width) {
-        graphics.fill(left, top, left + width, top + 1, RULE);
+        AWSprites.draw(graphics, RULE_SPRITE, left, top, width, 1);
+    }
+
+    /**
+     * A highlight behind a row of a list - the one under the mouse, or the one chosen. Corners as
+     * {@code GuiGraphics.fill} takes them; the colour, alpha and all, is the tint.
+     */
+    public static void row(GuiGraphics graphics, int left, int top, int right, int bottom, int argb) {
+        AWSprites.span(graphics, ROW, left, top, right, bottom, argb);
     }
 
     // ------------------------------------------------------------------ text
@@ -154,18 +206,18 @@ public final class AWScreenStyle {
     /**
      * A filled bar.
      *
-     * <p>Two pixels of highlight along the top of the fill, which is the whole difference between a
-     * bar that looks drawn and a bar that looks like a rectangle.
+     * <p>A sheen along the top of the fill, which is the whole difference between a bar that looks
+     * drawn and a bar that looks like a rectangle.
      */
     public static void bar(GuiGraphics graphics, int x, int y, int width, int height,
                            float fraction, int colour) {
-        graphics.fill(x, y, x + width, y + height, TRACK);
+        AWSprites.draw(graphics, BAR_TRACK, x, y, width, height);
         int filled = Math.round(width * AWAnim.clamp(fraction));
         if (filled <= 0) {
             return;
         }
-        graphics.fill(x, y, x + filled, y + height, colour);
-        graphics.fill(x, y, x + filled, y + 1, AWAnim.blend(colour, 0xFF_FF_FF_FF, 0.35F));
+        AWSprites.tinted(graphics, BAR_FILL, x, y, filled, height, colour);
+        AWSprites.draw(graphics, BAR_SHINE, x, y, filled, height);
     }
 
     /**
@@ -186,8 +238,17 @@ public final class AWScreenStyle {
         int from = Math.max(x, x + head);
         int to = Math.min(x + filled, x + head + band);
         if (to > from) {
-            graphics.fill(from, y, to, y + height, AWAnim.fade(0x40_FF_FF_FF, 1.0F));
+            AWSprites.draw(graphics, BAR_GLINT, from, y, to - from, height);
         }
+    }
+
+    /**
+     * A slider's knob: four pixels wide, standing over its track from {@code top} to {@code bottom}.
+     *
+     * @param centre the x the value is at; the knob straddles it
+     */
+    public static void knob(GuiGraphics graphics, int centre, int top, int bottom, int colour) {
+        AWSprites.span(graphics, KNOB, centre - 2, top, centre + 2, bottom, colour);
     }
 
     // --------------------------------------------------------------- markers
@@ -199,19 +260,17 @@ public final class AWScreenStyle {
      * might be running has, and a requirement list that renders as boxes is worse than useless.
      */
     public static void marker(GuiGraphics graphics, int x, int y, boolean met) {
-        int colour = met ? OK : BAD;
-        graphics.fill(x, y, x + 6, y + 1, colour);
-        graphics.fill(x, y + 5, x + 6, y + 6, colour);
-        graphics.fill(x, y + 1, x + 1, y + 5, colour);
-        graphics.fill(x + 5, y + 1, x + 6, y + 5, colour);
-        if (met) {
-            graphics.fill(x + 2, y + 2, x + 4, y + 4, colour);
-        }
+        AWSprites.draw(graphics, met ? MARKER_MET : MARKER_UNMET, x, y, 6, 6);
+    }
+
+    /** A seven-pixel tick box, in whatever colour says what ticking it means. */
+    public static void check(GuiGraphics graphics, int x, int y, boolean on, int colour) {
+        AWSprites.tinted(graphics, on ? CHECK_ON : CHECK, x, y, 7, 7, colour);
     }
 
     /** A short coloured strip, for marking the selected row of a list. */
     public static void selectionBar(GuiGraphics graphics, int x, int y, int height, int colour) {
-        graphics.fill(x, y, x + 2, y + height, colour);
+        AWSprites.tinted(graphics, SELECTION, x, y, 2, height, colour);
     }
 
     /** The scrollbar down the right of a list, drawn only when there is more than fits. */
@@ -223,16 +282,13 @@ public final class AWScreenStyle {
         int barHeight = Math.max(8, height * visible / total);
         int travel = height - barHeight;
         int y = top + Math.round(travel * AWAnim.clamp(scroll / Math.max(1.0F, total - visible)));
-        graphics.fill(right - 2, top, right, top + height, 0x33_00_00_00);
-        graphics.fill(right - 2, y, right, y + barHeight, 0x88_D9_C3_92);
+        AWSprites.draw(graphics, SCROLL_TRACK, right - 2, top, 2, height);
+        AWSprites.draw(graphics, SCROLL_THUMB, right - 2, y, 2, barHeight);
     }
 
     /** A one-pixel outline, for a box that is a control rather than a recess. */
     public static void frame(GuiGraphics graphics, int x, int y, int width, int height, int colour) {
-        graphics.fill(x, y, x + width, y + 1, colour);
-        graphics.fill(x, y + height - 1, x + width, y + height, colour);
-        graphics.fill(x, y + 1, x + 1, y + height - 1, colour);
-        graphics.fill(x + width - 1, y + 1, x + width, y + height - 1, colour);
+        AWSprites.tinted(graphics, OUTLINE, x, y, width, height, colour);
     }
 
     /**
@@ -242,18 +298,18 @@ public final class AWScreenStyle {
      * every font has, and a box ending in a hollow square reads as broken rather than as a list.
      */
     public static void chevron(GuiGraphics graphics, int x, int y, boolean up, int colour) {
-        for (int row = 0; row < 3; row++) {
-            int inset = up ? 2 - row : row;
-            graphics.fill(x + inset, y + row, x + 5 - inset, y + row + 1, colour);
-        }
+        AWSprites.tinted(graphics, up ? CHEVRON_UP : CHEVRON_DOWN, x, y, 5, 3, colour);
+    }
+
+    /** A three-pixel arrowhead, five tall, pointing left or right. */
+    public static void arrow(GuiGraphics graphics, int x, int y, boolean right, int colour) {
+        AWSprites.tinted(graphics, right ? ARROW_RIGHT : ARROW_LEFT, x, y, 3, 5, colour);
     }
 
     /** A rounded-looking status chip. Used where a word needs to read as a state, not a sentence. */
     public static void pill(GuiGraphics graphics, Font font, int x, int y, String text, int colour) {
         int width = font.width(text) + 8;
-        graphics.fill(x + 1, y, x + width - 1, y + 11, AWAnim.fade(colour, 0.18F));
-        graphics.fill(x, y + 1, x + 1, y + 10, AWAnim.fade(colour, 0.18F));
-        graphics.fill(x + width - 1, y + 1, x + width, y + 10, AWAnim.fade(colour, 0.18F));
+        AWSprites.tinted(graphics, PILL, x, y, width, 11, 0xFF_00_00_00 | colour);
         graphics.drawString(font, text, x + 4, y + 2, colour, false);
     }
 

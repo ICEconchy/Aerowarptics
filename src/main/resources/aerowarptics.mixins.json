@@ -6,6 +6,8 @@
   "mixins": [
     "network.ServerGamePacketListenerImplMixin",
     "rail.CarriageMixin",
+    "rail.DestinationInstructionMixin",
+    "rail.TrackGraphMixin",
     "rail.TrainMixin",
     "world.WorldDimensionsMixin"
   ],

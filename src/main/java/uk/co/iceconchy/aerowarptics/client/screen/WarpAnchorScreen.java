@@ -97,8 +97,8 @@ public class WarpAnchorScreen extends AbstractSimiScreen {
     protected void init() {
         setWindowSize(AWLayouts.ANCHOR_WIDTH, AWLayouts.ANCHOR_HEIGHT);
         super.init();
-        guiLeft = AWLayout.anchor(width, AWLayouts.ANCHOR_WIDTH, guiLeft);
-        guiTop = AWLayout.anchor(height, AWLayouts.ANCHOR_HEIGHT, guiTop);
+        guiLeft = AWLayout.anchorWindow(width, AWLayouts.ANCHOR_WIDTH, guiLeft);
+        guiTop = AWLayout.anchorWindow(height, AWLayouts.ANCHOR_HEIGHT, guiTop);
         // Whatever was typed is kept across a rebuild. This runs again when the window is resized and when
         // the members panel closes back onto this one, and neither should cost a half-typed name.
         String typedName = nameBox == null ? anchor.anchorName() : nameBox.getValue();
@@ -106,14 +106,14 @@ public class WarpAnchorScreen extends AbstractSimiScreen {
         clearWidgets();
 
         Rect name = LAYOUT.name();
-        nameBox = new EditBox(font, guiLeft + name.x(), guiTop + name.y(), name.width(), name.height(),
+        nameBox = new AWEditBox(font, guiLeft + name.x(), guiTop + name.y(), name.width(), name.height(),
                 AWLang.translate("gui.warp_anchor.name").component());
         nameBox.setMaxLength(48);
         nameBox.setValue(typedName);
         addRenderableWidget(nameBox);
 
         Rect network = LAYOUT.network();
-        networkBox = new EditBox(font, guiLeft + network.x(), guiTop + network.y(),
+        networkBox = new AWEditBox(font, guiLeft + network.x(), guiTop + network.y(),
                 network.width(), network.height(),
                 AWLang.translate("gui.warp_anchor.network").component());
         networkBox.setMaxLength(NetworkRules.NAME_MAX);
@@ -121,12 +121,12 @@ public class WarpAnchorScreen extends AbstractSimiScreen {
         addRenderableWidget(networkBox);
 
         Rect members = LAYOUT.members();
-        membersButton = Button.builder(AWLang.translate("gui.network.members").component(), b -> openMembers())
+        membersButton = AWButton.builder(AWLang.translate("gui.network.members").component(), b -> openMembers())
                 .bounds(guiLeft + members.x(), guiTop + members.y(), members.width(), members.height()).build();
         addRenderableWidget(membersButton);
 
         Rect accessRect = LAYOUT.access();
-        accessButton = Button.builder(accessLabel(), b -> {
+        accessButton = AWButton.builder(accessLabel(), b -> {
             access = access.next(!networkBox.getValue().isBlank());
             accessButton.setMessage(accessLabel());
         }).bounds(guiLeft + accessRect.x(), guiTop + accessRect.y(),
@@ -134,7 +134,7 @@ public class WarpAnchorScreen extends AbstractSimiScreen {
         addRenderableWidget(accessButton);
 
         Rect enabledRect = LAYOUT.enabled();
-        enabledButton = Button.builder(enabledLabel(), b -> {
+        enabledButton = AWButton.builder(enabledLabel(), b -> {
             enabled = !enabled;
             enabledButton.setMessage(enabledLabel());
         }).bounds(guiLeft + enabledRect.x(), guiTop + enabledRect.y(),
@@ -142,7 +142,7 @@ public class WarpAnchorScreen extends AbstractSimiScreen {
         addRenderableWidget(enabledButton);
 
         Rect save = LAYOUT.save();
-        addRenderableWidget(Button.builder(AWLang.translate("gui.warp_anchor.save").component(), b -> {
+        addRenderableWidget(AWButton.builder(AWLang.translate("gui.warp_anchor.save").component(), b -> {
             save();
             onClose();
         }).bounds(guiLeft + save.x(), guiTop + save.y(), save.width(), save.height()).build());
@@ -345,8 +345,7 @@ public class WarpAnchorScreen extends AbstractSimiScreen {
                 track.width(), track.height(), fraction, AWScreenStyle.ACCENT_DIM);
 
         int knob = guiLeft + track.x() + Math.round(track.width() * AWAnim.clamp(fraction));
-        graphics.fill(knob - 2, guiTop + track.y() - 2, knob + 2, guiTop + track.y() + track.height() + 2,
-                AWScreenStyle.ACCENT);
+        AWScreenStyle.knob(graphics, knob, guiTop + track.y() - 2, guiTop + track.y() + track.height() + 2, AWScreenStyle.ACCENT);
     }
 
     /** The player's own networks, hanging under the network box over whatever is beneath it. */
@@ -365,14 +364,13 @@ public class WarpAnchorScreen extends AbstractSimiScreen {
 
         graphics.pose().pushPose();
         graphics.pose().translate(0.0F, 0.0F, 200.0F);
-        graphics.fill(left, top, left + list.width(), top + list.height(), 0xFF_16_12_1B);
-        AWScreenStyle.frame(graphics, left, top, list.width(), list.height(), AWScreenStyle.ACCENT_DIM);
+        AWScreenStyle.dropdown(graphics, left, top, list.width(), list.height());
         for (int row = 0; row < rows; row++) {
             NetworkOption option = mine.get(row + scroll);
             int y = top + AWLayout.INSET + row * AWDropdown.ROW;
             boolean current = option.id().equals(chosen);
             if (row + scroll == hovered) {
-                graphics.fill(left + 1, y, left + list.width() - 1, y + AWDropdown.ROW,
+                AWScreenStyle.row(graphics, left + 1, y, left + list.width() - 1, y + AWDropdown.ROW,
                         AWAnim.fade(AWScreenStyle.ACCENT, 0.18F));
             }
             if (current) {

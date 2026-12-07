@@ -52,11 +52,13 @@ import java.util.WeakHashMap;
 public class SpatialWaveDetectorBlockEntity extends SmartBlockEntity implements IHaveGoggleInformation {
 
     /**
-     * The furthest the value box will offer, in blocks.
+     * The furthest any detector can listen, in blocks, and the top of {@code detectorMaxRange}.
      *
-     * <p>A fixed number rather than the server's cap, because the value box is drawn by the client and
-     * the client must not read server config. A setting beyond the server's cap is pulled back to it as
-     * it arrives - see the behaviour built in {@link #addBehaviours}.
+     * <p>The value box starts out offering this much. The client must not read server config, so the
+     * server's own cap reaches it with the block entity sync ({@code MaxRange}) and the box's top is
+     * lowered to it there - a box that offered further than the server allows would stop short of its
+     * own end. A setting beyond the cap is still pulled back on the server as it arrives - see the
+     * behaviour built in {@link #addBehaviours}.
      */
     public static final int MAX_RANGE = 256;
 
@@ -235,6 +237,9 @@ public class SpatialWaveDetectorBlockEntity extends SmartBlockEntity implements 
         super.write(tag, registries, clientPacket);
         tag.putInt("PulseTicks", pulseTicks);
         tag.putDouble("LastDistance", lastDistance);
+        if (clientPacket) {
+            tag.putInt("MaxRange", AWConfig.DETECTOR_MAX_RANGE.get());
+        }
     }
 
     @Override
@@ -242,6 +247,9 @@ public class SpatialWaveDetectorBlockEntity extends SmartBlockEntity implements 
         super.read(tag, registries, clientPacket);
         pulseTicks = tag.getInt("PulseTicks");
         lastDistance = tag.contains("LastDistance") ? tag.getDouble("LastDistance") : -1.0D;
+        if (clientPacket && tag.contains("MaxRange")) {
+            range.between(1, Math.max(1, Math.min(MAX_RANGE, tag.getInt("MaxRange"))));
+        }
     }
 
     // ---------------------------------------------------------------- goggles

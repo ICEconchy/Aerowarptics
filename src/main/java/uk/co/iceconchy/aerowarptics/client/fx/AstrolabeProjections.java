@@ -123,7 +123,9 @@ public final class AstrolabeProjections {
             Map.Entry<AstrolabeBlockEntity, Projection> entry = tables.next();
             AstrolabeBlockEntity table = entry.getKey();
             Projection projection = entry.getValue();
-            if (table.isRemoved() || gameTime - projection.seenAt > SEEN_GRACE_TICKS) {
+            // Either way round: another level's clock may run behind this one's, and a table seen "in the future"
+            // is one left in the last world.
+            if (table == null || table.isRemoved() || Math.abs(gameTime - projection.seenAt) > SEEN_GRACE_TICKS) {
                 tables.remove();
                 continue;
             }

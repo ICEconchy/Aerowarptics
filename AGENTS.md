@@ -22,7 +22,7 @@ temporary rift to a Warp Anchor somewhere else.
 | Java | 21 |
 | Package root | `uk.co.iceconchy.aerowarptics` |
 | Hard deps | Create 6.0.10, Create: Aeronautics 1.3.0 (Sable 2.x + Simulated 1.3.0), GeckoLib 4.8.0 |
-| Soft deps | JEI 19.x (client only); Dimensional Sable 1.0.5+ (server only, for cross-dimension warps); Curios 9.x (Rift Goggles in a head slot) |
+| Soft deps | JEI 19.x (client only); Dimensional Sable 1.0.5 or 1.1.0+ (server only, for cross-dimension warps); Curios 9.x (Rift Goggles in a head slot) |
 
 ---
 
@@ -85,7 +85,8 @@ uk/co/iceconchy/aerowarptics/
   fissure/            Rift Fissures, the goggles that reveal them, and the drain policy
   flotilla/           Rift Couplers: flotillas, the muster, and the fold several ships go through
                       together. The registry is world data; Formation/Readiness/FlotillaRules are pure
-  guide/              the Navigator's Handbook: what it says, and the item that opens it
+  guide/              the Navigator's Handbook, written as an old navigator's diary: what it says, which sketch
+                      each page carries (GuideDiagram; client/screen/GuideDiagrams draws them), and the item
   siphon/             Spatial Siphon: one shared draught per warp (SiphonPool), rift rain (RainLedger)
   rifting/            the crafting layer's fan process (RiftingType, RiftingRecipe) and the Rift Brazier
   fold/               FoldingRecipe (a Create processing recipe with an essence ingredient, run by the Collapse
@@ -104,8 +105,8 @@ uk/co/iceconchy/aerowarptics/
                       WardWorks are pure; WardScans scrambles a stranger's survey; /aerowarptics ward
   wellhead/           Rift Wellhead - a frame of casing and glass built round a found fissure and formed by a Rift
                       Collar, which digests fed blocks into essence and melts down if it is not kept steady.
-                      WellheadStructure, WellheadReactor, WellheadSignal, CraterPlan, MeltdownChoreography and ScarZone
-                      are pure; WellheadAssembly forms and unforms; AgitatingRecipe is what it digests; Meltdowns and
+                      WellheadStructure, WellheadReactor, WellheadSignal, WellheadWorks (how it looks at work),
+                      CraterPlan, MeltdownChoreography and ScarZone are pure; WellheadAssembly forms and unforms; AgitatingRecipe is what it digests; Meltdowns and
                       ScarZones are each level's world data and tick with it. See docs/rift-wellhead-plan.md
   sunderer/           Rift Sunderer - a single-use heart for a ring of Rift Gate Frame that dials nowhere and tears a
                       conjured fissure where the aperture should have been, sometimes after a hand reaches through.
@@ -122,6 +123,11 @@ uk/co/iceconchy/aerowarptics/
   bond/               Rift Bond: a block on each loose section of a ship, tuned alike, that makes them one vessel
                       for a warp and nothing more. BondLedger (pure) is who shares a bond; RiftBonds is what
                       Airship asks
+  button/             The Emergency Button (bound to one drive like a Rift Beacon, by the beacon's record; a hinged
+                      glass cover lifted with one click, pressed with the next) and the Pedestal Button (a button
+                      with a Create Redstone Link transmitter in its back). PedestalPlates, LidSwing and CoverGeometry
+                      (which part of the Emergency Button a click landed on) are pure;
+                      what a press does to a drive is drive/EmergencyStop (pure) and RiftDriveBlockEntity.emergencyStop
   cooling/            Cooling Vent, a kinetic drive module that shortens the cooldown after a warp, and the ice
                       that does a little of the same. DriveCooling (the arithmetic) and VentPlume (the steam) are pure
   detector/           Spatial Wave Detector: redstone pulse when something arrives through a rift nearby
@@ -199,6 +205,8 @@ overwritten, and the tests will catch the drift but only after you have wasted t
 | `python tools/geo_item_models.py` | every block's `models/item/*.json` |
 | `python tools/rift_scar_structure.py` | `data/aerowarptics/structure/rift_scar/*.nbt`, each with its cache barrel |
 | `python tools/rift_drive_void.py` | the two sheets a Rift Storm lays over the Rift Drive, `rift_drive_void.png` and `rift_drive_void_rim.png`, read off the artist's drive model |
+| `python tools/gui_sprites.py` | every screen's GUI sprites and their nine-slice `.mcmeta` (placeholders in the house palettes; an artist may repaint them at the same sizes) |
+| `python tools/gui_sprite_pack.py [--screenshots DIR]` | packs the GUI sprites for the artist: the files, a brief with the repaint rules and every sprite's size, slicing and use, and a contact sheet (needs Pillow); writes the git-excluded `aerowarptics-gui-sprites-for-artist.zip` |
 | `python tools/cooling_vent_model.py` | the Cooling Vent's block model and blockstate (its textures are the artist's, drawn to the model's numbers) |
 | `python tools/berth_model.py` | the Berth's four block models (one a lamp state) and its blockstate |
 | `python tools/wave_detector_model.py` | the Spatial Wave Detector's two block models and its blockstate |
@@ -281,7 +289,7 @@ these icons, and none should start to. Edit those files directly.
 
 ## Testing
 
-210 test classes, **1891 tests, all passing** (one skipped unless Dimensional Sable's jar is in `Depends/`, and `PassageShaderTest`'s seven where no OpenGL context can be made). The suite is the main safety net and is unusually load-
+220 test classes, **1990 tests, all passing** (one skipped unless Dimensional Sable's jar is in `Depends/`, and `PassageShaderTest`'s seven where no OpenGL context can be made). The suite is the main safety net and is unusually load-
 bearing here, because most failure modes in this mod are *silent* — a panel four pixels off, a
 translation key that renders raw, a recipe that quietly asks for four complete drives.
 
@@ -337,8 +345,30 @@ These have each cost a real bug. Breaking one usually produces something that dr
   `LangCoverageTest` exist.
 - **`MapColor.calculateRGBColor` returns ABGR**, not ARGB — the order vanilla's map *texture* wants.
   Reading it as ARGB swaps red and blue: grass comes out blue-green, water orange.
-- **Catnip's `BoxElement` draws its border outside the bounds it is given.** A window `width` across
-  has `width - 8` of usable interior. `AWLayout` encodes this; the screens must not re-derive it.
+- **A window's rim takes four pixels each side of its origin.** `AWScreenStyle.window` draws the
+  sprite from four pixels up and left of the origin (where Catnip's `BoxElement` used to draw), so a
+  window `width` across has `width - 8` of usable interior. `AWLayout` encodes this; the screens must
+  not re-derive it.
+- **Every screen's furniture is a GUI sprite, not a fill.** Windows, recesses, bars, buttons, text
+  boxes, tabs, the relic slabs and the handbook's boards and pages are sprites under
+  `textures/gui/sprites/{panel,relic,book}/`, nine-sliced by their `.mcmeta` and painted by
+  `python tools/gui_sprites.py` (placeholders an artist can repaint at the same size and borders).
+  Screens draw them through `AWScreenStyle` (machines), `AWRelicStyle` (Plotter, Cradle, Ward,
+  Berth) and `AWBookSprites` (handbook); `AWSprites` turns blending on, which `blitSprite` does not,
+  and tints the white `_mask` sprites whose colour is a reading. Buttons are `AWButton.builder`, text
+  boxes `AWEditBox`, never vanilla's. What stays drawn live is content: charts, compasses,
+  holograms, formation grids, swatches, the cradle's rings, arms, dial and cracks, the diagrams.
+- **Vanilla 1.21.1's nine-slice has two traps; both bit on the first look in game (2026-11-09).** It
+  draws the middle of the right-hand column with the *left* border's width, so a sprite whose left and
+  right borders differ draws its right edge too narrow or spills it past the box (the handbook's pages
+  did both) - keep them equal. And any edge slice that comes out nought pixels across (a border of 0,
+  or a sprite drawn 1px wide or tall) throws and crashes the game (the plotter's sidebar did).
+  `AWSprites.draw` stretches instead of slicing when that would happen, and `ResourceIntegrityTest`
+  refuses unequal sides and unlisted zero borders.
+- **A machine window is centred on what is drawn, not on its origin.** It is drawn four pixels up and
+  left of the origin, so screens place it with `AWLayout.anchorWindow` (`AWWindowScreen.windowRim()`
+  for the scaled ones; the book and the plotter, which draw from the origin, answer 0). Placed by the
+  bare origin, a window as tall as the screen lost its top rim off the edge.
 - **Screens must fit 320 virtual pixels wide.** Minecraft's Auto GUI scale guarantees at least
   320x240 and never promises more. `AWLayout.anchor` handles the rarer case where even that fails, by
   pinning to the top-left rather than clipping both edges symmetrically.
@@ -347,6 +377,26 @@ These have each cost a real bug. Breaking one usually produces something that dr
   values are deliberately ~10 million, not `Integer.MAX_VALUE`.
 - **A gate crossing is a change of side between two sightings the gate took itself** — never inferred
   from an entity's previous position, which depends on when in the tick that entity happened to move.
+- **Nothing crosses to a far gate whose ship is not loaded, and an open gate holds the ships at both ends.** A far
+  gate aboard a ship has a plot position, and every arrival is turned into the world through the far `Airship`. With
+  the ship unloaded that is null, turns nothing, and the traveller was put at the plot coordinates themselves, with no
+  sub-level there (found in game 2026-11-21). So `tickTraversal` asks `farUnloaded` before either mover runs, tells
+  walkers `DESTINATION_LOADING`, and reaches for the ship every `GateTicket.REACH_INTERVAL` ticks. Once the ship is
+  there, `GateTicket.hold` holds it, and every part of its vessel, with Sable's own ticket (`GATE_FAR_END`, keyed by
+  the gate, a 400-tick lease renewed while the gate is open, released on hang-up). Holding the ground it was last
+  seen over is not enough: a crewless hull brought back that way drifted five blocks off it and unloaded again within
+  two seconds. `connect` zeroes `ticketTimer` so both ends are held on the first open tick. `GateShipEndWiringTest`
+  reads all of it off the source. *Seen in game 2026-11-21* (`gate_ship_test`, `spawnChunkRadius 0` so the hull can
+  unload): a dial to an unloaded ship said it was being brought in, the second dial held it, and it stayed loaded
+  with the player 3000 blocks off. Off the ship through its gate, a wait, then back again, all landed on the deck.
+  With the holds released by command, the ship unloaded, a traveller walked through the ground gate and stayed put,
+  and the ship was reached and held again about 2 s later. Hang-up let go of both holds. The owner then gave the ship
+  a propeller. It flew on under the hold for as long as a gate was connected, and unloaded about 1 s after the hang-up.
+  A dial from the other ground gate reached it about 390 blocks out. Crossings on and off the moving deck all landed
+  aboard, at z 400-465. The forced unload was not repeated on the moving ship: released twice, it was held again
+  before it unloaded. The action-bar message was
+  not looked at. The bug's session also never finished shutting down (stuck in `stopServer` unloading chunks after a
+  68 s stall); that was most likely the player left in plot space with no ship, which this prevents. Not proven.
 - **A gate passage sets nothing on a player that is saved.** A player who crosses is put at the far gate at
   once and is then *in passage* for `gatePassageTicks`: unhurt, untargeted, unmoved, unseen. All of that is
   `GatePassages` answering events from a ledger (`EntityInvulnerabilityCheckEvent`, `LivingChangeTargetEvent`,
@@ -364,12 +414,70 @@ These have each cost a real bug. Breaking one usually produces something that dr
   through each mover are live.
 - **A train goes through a gate by two real dimension changes, never one same-dimension "portal".** Create carries
   a train through a portal only when its ends are in different dimensions (`TrackEdge.interDimensional`; a carriage
-  keeps one entity per dimension). So a rail lane (`rail/`) is the player's track bound into a short corridor in
-  `aerowarptics:rift_corridor`, and the corridor's east end bound to a stub laid out of the routed gate - both
-  bindings written exactly as Create's own `connectToPortal` writes them. `RiftPortalTracks` registers the pane,
+  keeps one entity per dimension). So a railhead (`rail/RailLane`) is the player's track bound into a short corridor in
+  `aerowarptics:rift_corridor`; a link binds one railhead's corridor's east end to another railhead's own track -
+  both bindings written exactly as Create's own `connectToPortal` writes them. `RiftPortalTracks` registers the pane,
   the `RiftSocketBlock` and the `CorridorMouthBlock` with `PortalTrackProvider.REGISTRY`. The corridor is kept out
   of everything else that lists dimensions (`ProbeDimensions.offered`, `CrossDimensionWarp.joined`; it has no sky,
   so no storm). `docs/rail-gates-plan.md` is the design record. `RailWiringTest` reads the hook-up off the source.
+- **Trains route through gates by railheads linked on demand (2026-11-19, replacing far stubs and the exchange).**
+  A railhead - track a player ran into a gate - is that gate's way in *and* its way out; nothing is laid at a far
+  gate any more. A link (`RailWorks.link`) binds railhead A's corridor's east end to railhead C's own track, so a
+  train comes out of C on C's railhead heading outwards. Links are made when Create's "travel to station" step finds
+  no matching station on the train's graph: `mixin/rail/DestinationInstructionMixin` wraps that one
+  `failedNavigationNoTarget` call, `RailRouting.request` cuts every graph into *sides* at edges into the corridor
+  only (a player's own Nether portal line stays one side), `RailRoutes.plan` finds the shortest chain of links from
+  the train's side to a side with a matching station, and the links are made; Create's own retry then finds the
+  station and paths to it - nothing here steers a train. The owner rejected the shared-junction "exchange" for the
+  limits it put on players (`docs/rail-exchange-plan.md`, superseded). Rules that hold it together:
+  - **The records lead, the blocks follow.** `link`/`unlink` change `RailLane.linkedTo`/`borrowedBy` at once and
+    call `RailWorks.reconcile`, which binds whatever is loaded; `reconcile` runs for every railhead each work
+    interval, so a change made while a chunk was away lands when it loads. A lent railhead's own corridor's west end
+    is left *unbound* (a bound one would make a second portal edge, and its removal would destroy the player's
+    track).
+  - **A rebind is joined and split.** Create splits a graph only when track is taken up, so every binding
+    `reconcile` changes is followed by `joinGraph` and `splitNear` (`updateSplitGraph`) - a graph left whole keeps
+    a dead half, and a schedule finds a station it cannot path to (which is `failedNavigation`, not the "no station"
+    branch the hook listens on). `RailWiringTest.everyBindingALinkChangesIsJoinedAndSplit` holds it.
+  - **A link is never changed under a train that needs it** (`RailRouting.lockedRailheads`): one in or admitted to
+    its corridor, one waiting at a pane, one whose route was asked for in the last minute (a ticket), or one whose
+    `navigation.destination` lies across it (`RailRoutes.needed`) - a train that planned over a standing link never
+    asked for it.
+  - **The far fields of a linked railhead describe the other railhead**: `far` its gate, `farStub` its track,
+    `farHeading` the way out. That is why `RailTransit`, `RailPreDial` and `CorridorDoor` read a link as they read a
+    far end. `RailLaneRegistry.atTrack` follows a lent railhead to the corridor its track now leads into;
+    `railheadAt` gives the railhead itself.
+  - **One link per railhead, one connection per gate.** A gate serves one destination at a time; trains for another
+    wait at the pane. More railheads into a gate give more parallel routes. Owner accepted this as inherent.
+  - **Hold until the exit is clear** (owner's choice): a train is let in only when no other train is on the exit side
+    of the gate in the exit railhead's signal block (`RailGateLogic.blocksExit`, `RailRouting.exitSignalBlock`, Create's
+    own `Train.occupiedSignalBlocks`) - checked *before* the dial, so it neither pays nor opens a gate it then cannot
+    use. Without signals the block is the whole line behind the gate, so a dead-end terminus reached through a gate
+    takes one train at a time; signals placed back from the gate narrow it. A train behind the entrant, on the entry
+    side, never counts. (The first rule, "on the railhead's first edge", let a second train out onto a terminus where
+    the first stood: they met head on in game, 2026-11-20.)
+  - **A train held for its exit locks nothing** (`RailTransit.heldForExit`, skipped in `RailRouting.lockedRailheads`):
+    the train in its way may need that very railhead to leave. Without this two trains sharing one far railhead each
+    waited for good (seen in game 2026-11-20, fixed the same day, and the deadlock cleared itself on reload).
+  - **"No path" is retried without the links that led there** (`DestinationInstructionMixin` also wraps
+    `TrainStatus.failedNavigation`, `RailRouting.retry`): Create stations are one-way, and a link can come out on the
+    wrong side of one. The links just asked for - or, with no record (after a restart), every standing link on the
+    train's railway - are ruled out for that destination for a while and the route planned again; with nothing left,
+    Create's own message stands. Seen in game: a link into the wrong end of Bravo's line, then a two-link detour,
+    both ruled out, then the right gate linked as soon as its railhead was back.
+  - **Links the rules no longer allow are taken down** (`RailRouting.dropForbidden`): across dimensions after
+    `crossDimension` is switched off, or to a gate disabled or gone, unless a train is part of the way through. The
+    planner also refuses to reuse a standing link the train may not use.
+  - **Admission reads the world, not just the records**: `RailWorks.linkBound` checks the link is bound both ways
+    where it is loaded, and asks for what is not (`unsettle`, so `reconcile` holds that ground). Nothing is bound to
+    an unloaded place, because Create reads a binding's far side as it joins and would load it on the server thread.
+    Only unsettled railheads have their ground held, so corridors are not kept loaded round the clock.
+  - **Set Route is now only the link an idle railhead falls back to** (`RailRouting.idleFallback`), so a train
+    driven by hand still goes somewhere sensible. A plain Dial moves no track.
+  - **Only "travel to station" is covered.** Create's package instructions (`DeliverPackagesInstruction`,
+    `FetchPackagesInstruction`) search the train's own graph the same way and do not route through gates.
+  - **Old lanes** load as `RailLaneState.LEGACY`; the work loop takes their far stub up once (`RailWorks.migrate`)
+    and leaves them railheads standing alone. A route into a far gate with no railhead of its own is gone.
 - **A lane's cell is never left empty.** Create turns a portal-shaped track to air the moment the block it points
   into stops being a registered portal - and takes its bound partner with it. So `setAperture` swaps pane for
   socket in every cell `RailLaneRegistry.laneCells` names, and a ring that comes apart empties its cells *before*
@@ -380,23 +488,26 @@ These have each cost a real bug. Breaking one usually produces something that dr
   of radius one block-ticks only its centre, so `RailWorks.holdCorridor` puts one on every chunk of a corridor, and
   `joinGraph` calls `TrackPropagator.onRailAdded` as each piece is laid. Held every other chunk, half a corridor was
   never in a graph and schedules found no path through it (seen in game, 2026-10-18).
-- **Joining a graph takes every station, signal and observer off it, and only this mod has to put them back.**
-  `TrackPropagator.onRailAdded` tears the connected network down before it rebuilds it, walking out to 1000 nodes
-  and calling `TrackGraph.removeNode`, which strips every edge point it reaches. That is normally invisible:
-  `removeNode` first calls `TrackEdgePoint.invalidate`, which resets the station's block entity so its next tick
-  builds the point again. But `invalidate` resolves that block entity out of **the level it was handed**, ignoring
-  the point's own `blockEntityDimension` - and a lane's graph spans two dimensions, so `layFar` joining the
-  corridor's end with the *corridor's* level strips every point standing in the player's world and invalidates
-  none of them. `TrackTargetingBehaviour.tick` is `if (edgePoint != null) return;`, so a point never invalidated
-  never comes back. `RailPoints` is the answer: it finds each block entity by walking the chunks it could stand in,
-  which means it is found **in its own level**, and only then invalidates it. A point still properly registered is
-  left alone, because `invalidate` does not take the old registration off and two of one point is worse than none.
-  Every site that lays or takes up track calls `RailPoints.disturbed()`; `RailWiringTest` holds all of them.
-  Found in game 2026-10-25: one graph, 37 nodes, both dimensions, `Points { create:station: [] }`, with both
-  stations' blocks standing there bound and healthy, and every schedule saying *No station on graph matches*.
-  The old claim here that a station "re-attaches when somebody next loads it" was only half true - it re-attaches
-  by being **unloaded and loaded**, never by being ticked, which is why widening a chunk hold never fixed it.
-  **The repair itself has not been watched in game.**
+- **Joining a graph takes the edge points off the nodes next to the join, and Create tells the wrong world.**
+  `TrackPropagator.onRailAdded` removes the *nearest existing node in each direction* from the added track (not the
+  whole network - this entry once said "out to 1000 nodes", which was wrong) with `TrackGraph.removeNode`, which
+  strips every edge point off the edges next to it. That is normally invisible: `removeNode` first calls
+  `TrackEdgePoint.invalidate`, which resets the station's block entity so its next tick builds the point again.
+  But `invalidate` resolves that block entity out of **the level it was handed**, ignoring the point's own
+  `blockEntityDimension` - and a lane's graph spans two dimensions, so joining the corridor's end with the
+  *corridor's* level stripped every point standing in the player's world and invalidated none of them.
+  `TrackEdgePoint.tick` is `if (edgePoint != null) return;`, so a point never invalidated never comes back.
+  **Fixed at the source (2026-11-12)** by `mixin/rail/TrackGraphMixin`, which wraps that `invalidate` call and
+  hands it `RailPoints.levelFor`: the point's own dimension for a station or observer, the removed node's for a
+  signal (which records only positions), and Create's own level for anything it cannot resolve (fails open).
+  `RailPoints` keeps its sweep as a safety net - it finds each block entity by walking the chunks it could stand in
+  and invalidates it in its own level, leaving a point still properly registered alone because `invalidate` does not
+  take the old registration off and two of one point is worse than none. Every site that lays or takes up track
+  still calls `RailPoints.disturbed()`; `RailWiringTest` holds all of them. Found in game 2026-10-25: one graph, 37
+  nodes, both dimensions, `Points { create:station: [] }`, with both stations' blocks standing there bound and
+  healthy, and every schedule saying *No station on graph matches*. A station reattaches by being **unloaded and
+  loaded**, never by being ticked, which is why widening a chunk hold never fixed it. **The mixin has not been
+  watched in game yet** (see the plan's Status).
 - **A train is held at a gate by answering Create's portal listener, never by cutting track.** `CarriageMixin`
   wraps the listener `Carriage.travel` passes to `TravellingPoint.travel`, found by the call and not by Create's
   lambda's synthetic name. `RailTransit.holds` lets through anything already crossing - straddling the pane, or
@@ -429,18 +540,37 @@ These have each cost a real bug. Breaking one usually produces something that dr
   (`Stranded.LIFT_AND_SEND`, `train.derailed = false`) rather than traced and left, because the usual answer - a
   player picking it up - is the one thing a corridor makes impossible; and `evictStrays` puts out anything else
   loose in there, never a carriage and never a rider, because taking one carriage out by hand is how a train comes
-  apart. **None of this has been watched in game.**
-- **A gate with a lane is also a door into its corridor.** Right-click a lane's cell - the pane while the gate is
-  open, the socket while it is shut - and `CorridorDoor` puts you beside the track at that gate's own end of the
-  corridor, where the train would have gone; right-click either mouth and you are back exactly where you clicked
-  from, facing as you were. It exists because a corridor that has stopped a train is a corridor the one person who
-  could drive it out cannot reach. Anyone may use it, open or shut, and a visit lasts `visitTicks` (three minutes
-  by default) counted down on the player's own view by `CorridorVisitOverlay` - never in chat, and the server
-  re-sends the figure each second because the clock stops while a visitor is riding, which a client could not know.
-  The socket had to be given a shape to be clickable at all: a block whose `getShape` is empty cannot be
-  right-clicked, the ray finds nothing and passes through, which is why a shut gate with track in it now shows a
-  faint outline where the rails go in. Nothing about a visit is saved, so a restart forgets the way back and the
-  warden puts them at the lane's railhead instead.
+  apart. All three were seen working in game on 2026-11-02 (see "Current state").
+- **The warden walks copies of the lists it empties.** Putting a player back, or a stray out, takes them out of the
+  very level being walked, and a Java list that shrinks under its own loop throws on the next step - with one
+  player in a corridor, every time, on the server thread. Until 2026-11-02 `CorridorWarden.tick` walked
+  `corridor.players()` live, so the first survival visit to run out in game crashed the server; the left-behind
+  rescue had carried the same loop since rail gates were built, unreached. Both loops now walk a copy, and
+  `RailWiringTest.theWardenWalksCopiesOfWhatItEmpties` holds them to it. Any new loop that moves what it walks needs
+  the same.
+- **An open gate with a lane is also a door into its corridor - with a wrench.** Right-click the pane in a lane's
+  cell holding anything in `CorridorDoor.KEYS` (`c:tools/wrench`, which Create's wrench is in), in any game mode,
+  and `CorridorDoor` puts you beside the track at that gate's own end of the corridor, where the train would have
+  gone. It exists because a corridor that has stopped a train is a corridor the one person who could drive it out
+  cannot reach. The owner's rules (2026-11-02), which replaced the first version:
+  - **A wrench, never an empty hand,** checked in `RiftPortalBlock.useItemOn`; anything else in hand passes the
+    click on as before (a schedule still opens its editor).
+  - **The pane only.** A shut gate has no door: `RiftSocketBlock` is back to no shape and no click handler. The
+    first version gave the socket a shape so it could be clicked, and the outline it drew in every shut gate with
+    track in it was what the owner did not want. To reach a train behind a shut gate, dial it.
+  - **Each mouth is its own gate's.** Right-click the mouth at either end, wrench or not, and `CorridorDoor.putOut`
+    puts you on that end's gate's track, two blocks out from the opening and facing away (`CorridorDoor.exit`) -
+    the near end on the lane's track, the far end on the linked railhead's track, a step out of its gate. The first version sent everybody
+    back to the gate they came in by, so the far mouth led home rather than on. A visit that runs out puts the
+    visitor out at the end they came in by, and the left-behind rescue (`putBackAtRailhead`) is the near end of the
+    same rule.
+  A visit lasts `visitTicks` (three minutes by default), counted down on the player's own view by
+  `CorridorVisitOverlay` - never in chat, and the server re-sends the figure each second because the clock stops
+  while a visitor is riding, which a client could not know. Nothing about a visit is saved, so a restart forgets
+  which end they came in by and the warden puts them out at the near end. A creative operator, whom the warden
+  never puts out, is shown no clock - the door does not send one, and the warden clears it each second from any
+  visitor who turns creative half way - because a clock with nothing behind it ran down to 0:00 and sat there in
+  game.
 - **Create reads driving keys straight from GLFW,** so a train cannot be driven by hand through the Minecraft MCP.
   Test with a schedule and a Blaze Burner conductor: the burner goes on the side each Controls block *faces*.
   A manually driven train is also the one case with no safety net of its own: it has no navigation, so nothing
@@ -665,8 +795,21 @@ These have each cost a real bug. Breaking one usually produces something that dr
   height, and an aurora drawn at `AFTER_SKY` was painted over by them. The tears, vortex, aurora and streaks
   hang just inside the far plane (`SkyFrame`) so the depth test passes only on sky, each at its own share of
   the distance - tears furthest, streaks nearest - and are drawn furthest first, because a tear's End surface
-  writes depth. Not under a shader pack, nor Fabulous graphics, whose layers are merged by depth: there the
-  sky is drawn at `AFTER_SKY` under the clouds, the cloud flashes' glow is not drawn at all, and the rain
+  writes depth. **The sky's turn is never taken from where a stage keeps it:** `SkyFrame.turned` sets the
+  model-view stack outright to the event's model-view with its translation dropped, and the vertices go through
+  no matrix. That matrix is the camera's rotation plus, under a shader pack, the walking bob - Iris moves the bob
+  out of the projection into it (`MixinModelViewBobbing`); the bare camera rotation lost it and the storm stopped
+  swaying with the world (2026-11-17). Where a stage keeps
+  the turn depends on what is installed, and each guess broke once in game: at `AFTER_SKY` inside an Iris
+  frame it was turned twice (2026-11-06), and with Distant Horizons and no pack it stayed glued to the view
+  although the matrix baked into the vertices was right (2026-11-17; probed, cause inside DH not found). Under
+  a shader pack the sky goes through `AfterShaders` instead (next note), replayed at the translucent stage,
+  because the pack's programs cut its fading quads into hard triangles. Distant Horizons turns vanilla's clouds
+  off for its own, so `CloudlessDepth` is unavailable there and the sky is drawn at `AFTER_SKY`, under DH's
+  clouds. Checked 2026-11-17 with shaders on/off and DH in/out. Under a pack the late pass has no depth for the
+  pack's own clouds - Complementary discards `gbuffers_clouds` unless its cloud style is vanilla and raymarches
+  its clouds in a deferred pass that writes none - so the tears and aurora show in front of them. Under Fabulous graphics, whose layers are
+  merged by depth, the sky is drawn at `AFTER_SKY` under the clouds, the cloud flashes' glow is not drawn at all, and the rain
   writes depth (`RIFT_RAIN_LAYERED`), as vanilla's does, or it sits behind every hill.
 - **The storm's rain is vanilla's `rain.png`, recoloured as it loads - never a copy of it.** Vanilla's rain is
   one blue at many transparencies and a vertex tint can only multiply, so `RiftRainTexture` (a `SimpleTexture`,
@@ -758,6 +901,12 @@ These have each cost a real bug. Breaking one usually produces something that dr
   ship UUID or in plot/ship space must be carried in the drive's `CrossingHandoff` and repaired in
   `finishCrossing`, the way the warp claim, `WarpPassengers.rebase` and `CrewManifest.crossed` are. A new
   such memory that is missed loads fine and points thousands of blocks from the deck.
+  That is **1.0.x**. **1.1.0** moved the method (`dev.egg.dimensionalsable.SubLevelWarper.warpConnectedSubLevels`,
+  taking a `ServerLevel`) and moves a vessel in place: same UUID, same plot, contraptions running, riders
+  seated. The bridge looks for 1.1.0 first and falls back to 1.0.x, and the repairs must keep working when
+  they find nothing to repair - a zero move, a UUID mapped to itself. The one place that broke on it was
+  `ShipWatch`: the destination loads the ship before the source removes it, under one UUID, so the source's
+  removal must forget only what was in its own level (`HoldLedger.forgetShipIn`), never the UUID outright.
 - **Dimensional Sable is asked nothing it will throw on.** It builds every copy before removing any
   original and checks neither the far grid's free slots nor the far dimension's section count, so
   `CrossDimensionWarp.preflight` does, at the mooring and again at the crossing; and when it throws anyway,
@@ -791,11 +940,15 @@ These have each cost a real bug. Breaking one usually produces something that dr
   during its **shadow pass**, with the sun's matrices (`GravityLens.shadowPass`); the game's buffer source is
   still Iris's deferred one at that moment, so the replay draws into its own; and the matrices to put back are
   the ones `RenderSystem` held at the stage, not the event's. The world's depth is copied at the particle stage
-  and blitted back first. With no pack none of it runs. A new effect at those stages that skips any of the
+  and blitted back first. A second copy is taken at `AFTER_BLOCK_ENTITIES` (`AfterShaders.onSolidWorldDrawn`),
+  before any glass or water, and that stage is replayed first against it - that is where a rift behind Warp Glass
+  and a wellhead's inside light are drawn, so glass does not hide them (a wellhead's tear vanished under Photon
+  until this, 2026-11-28; seen fixed in game the same day under Photon and Bliss, and with no pack). With no pack none of it runs. A new effect at those stages that skips any of the
   three lines is either drawn inside the pack's frame or not at all - `AfterShadersTest` reads the source.
   Seen right under Bliss, Complementary Reimagined, BSL and Photon: a fissure and a plotter's rift, hidden by a
-  wall in front and by the held item. Not seen under a pack: a ship's warp from its deck, the storm's sky
-  (which does not go through this), or a pack that renders smaller than the window.
+  wall in front and by the held item; the storm's sky and bolts (Complementary Unbound, 2026-11-06). Not seen
+  under a pack: a ship's warp from its deck, the storm's rain (still drawn in the pack's frame), or a pack
+  that renders smaller than the window.
 - **A drive's `CrossingHandoff` is the only thing that carries a flight through a drive reload.** The
   drive aboard a crossing hull is saved with it and comes back as a new block entity at a new position;
   it writes `CrossingHandoff` only while being saved for that, and the copy resumes in `finishCrossing`,
@@ -985,7 +1138,8 @@ These have each cost a real bug. Breaking one usually produces something that dr
   (`CollapseCradlePartBlock`) knows its master only by its place in the footprint, three numbers in its block
   state (`CradleStructure`), and passes everything to it - clicks, a wrench, goggles (`IProxyHoveringInformation`),
   redstone (the master reads a signal at any of its 27 blocks), pipes and funnels (block capabilities on the part, but see the floor below),
-  a Display Link (`DisplaySource.BY_BLOCK`). Something new the cradle answers has to be passed on by the part too,
+  a Display Link (`DisplaySource.BY_BLOCK`; the Rift Ward's parts, a formed Drive Extender and a wellhead port do
+  the same through `AWDisplaySource.registerExtras` + `source`, held by `AWDisplaySourcesTest`). Something new the cradle answers has to be passed on by the part too,
   or it works on the one block nobody can reach. Breaking any part breaks the whole; a part whose master is gone
   removes itself a tick later, never at once, and the master raises missing parts on placing and on load. Every
   block refuses `BlockMovementChecks`, pushes and a ship's deck, which is what keeps it from ever arriving in
@@ -1166,6 +1320,31 @@ These have each cost a real bug. Breaking one usually produces something that dr
   drive is its own; whether one counts is sent to the client as a `VentStatus`, never worked out there.
   A new thing that cools a drive goes through `DriveCooling.fit`, or it stacks past the limit.
   `DriveCoolingWiringTest` reads the hook-up off the source.
+- **An emergency stop's cooldown is the one that is never cooled.** An Emergency Button stops its drive at any stage
+  (`EmergencyStop`, the owner's table, 2026-11-05): spinning up or running at the rift, the drive is stood down where
+  the ship is; inside the fold - where the hull is only parked out of sight in the entry rift - it is put back where it
+  went in, by the same `restoreOrigin` an abort uses; coming out of the far rift, `WarpFlight.halt` bleeds the speed
+  away over `emergencyBrakeTicks` (the arrival search proved the whole run-out clear, so anywhere along it is safe); a
+  cruise drops out at that braking rate. Every one then takes `takeEmergencyEnding`: charge 0 and the tier's own
+  `cooldownTicks`, deliberately not through `cool()` or `RiftStorm` - a vent does not shorten what an emergency costs.
+  A drive that is not warping is left alone (anybody may press a placed button, and a parked ship must not be
+  drained by a passer-by). `abort` and `emergencyStop` undo a sequence through the one `standDown`, so a fix to
+  one cannot miss the other. The button finds its drive only if the drive's chunk is already loaded.
+  `EmergencyStopWiringTest` reads all of this off the source.
+- **A Create behaviour built in `addBehavioursDeferred` does not exist on a block placed fresh.** Create calls it only
+  on a block entity's first read of saved data (its own Redstone Link defers because the saved data says whether it
+  transmits or receives). A Pedestal Button's link built there had no slots, saved no frequency and sent nothing
+  until the chunk was next loaded - seen in game 2026-11-05 - so it is built in `addBehaviours` with the rest.
+- **A click on the Emergency Button is sorted by where it landed, and its hit boxes follow the model, not boxes round
+  it.** The owner's rule (2026-11-05): the cover has a hit box of its own and lifts or drops without pressing; only
+  the button presses, and the shut cover hides it. `OPEN` is in the block state for that reason only.
+  `CoverGeometry.partAt` decides in the artist's frame (`toModel` undoes the facing). The button's hit box is
+  `buttonSteps`, slices that follow its lean, and the test is in the button's own untilted frame: its upright
+  bounding box has empty air in front of the button's top and over its back, which a ray reaches first - in game a
+  click on the middle of the button dropped the cover, and one meant for the cover pressed the button, until both
+  were changed. The lifted cover stands six pixels above the block, where Minecraft only takes a click if the ray
+  also passes through the block, so while it is up the face round the button drops it too. Collision never
+  includes the cover. `CoverGeometryTest` reads the numbers back out of the model files.
 - **A siphon never rolls for itself.** One draught per warp, poured into the vessels aboard in turn
   (`SiphonPool`), and rift rain is a per-chunk or per-ship budget per second (`RainLedger`). More siphons
   add room, not yield - the fissure's rule. Essence is a price now; a per-vessel roll would make it free.
@@ -1205,11 +1384,46 @@ These have each cost a real bug. Breaking one usually produces something that dr
   light pass (`AFTER_PARTICLES`) comes after the glass has written depth. So a rift marked `underGlass` - a
   fissure, each tick it is held, and nothing else - has `RiftEffectManager.drawLight` run `early`, straight after
   its face and before the tripwire layer. Every other rift's light is still after the particles and is still
-  lost behind Warp Glass; moving them all would change how every rift looks. The early pass is not yet seen.
+  lost behind Warp Glass; moving them all would change how every rift looks.
+- **Under Sodium the tripwire layer is not late, so a rift behind glass is drawn at `AFTER_BLOCK_ENTITIES`.**
+  Sodium draws tripwire inside its own translucent terrain pass, so Warp Glass wrote depth before the face and a
+  wellhead's tear vanished through its glass (the owner, 2026-11-22; Sodium, Iris and Distant Horizons are in their
+  game). An `underGlass` rift's face, throat and light now go at `AFTER_BLOCK_ENTITIES`, ahead of every translucent
+  layer (`RiftEffectManager.glassEarly`). Under a shader pack `AfterShaders` replays that stage against a depth copy
+  taken before the glass, so the same rule holds there. Anything else drawn *inside* a wellhead follows the same rule - see the next entry - and a block entity
+  renderer's translucent batch, light after the particles, or a particle inside the frame is lost behind the glass.
+  Judge "seen through glass" with the real camera: a fissure turns to face the player, so a free-camera screenshot
+  from elsewhere sees its culled back.
+- **A working wellhead is drawn by `WellheadWorksView`, from code, inside its glass.** The agitator (a gyroscope of
+  casing-and-brass rings, the outermost on an axle along the collar's axis, each ring's angle stepped a tick at a
+  time from `getSpeed()` so a change of speed never snaps it), fed items, and the pool are drawn at
+  `AFTER_BLOCK_ENTITIES` into the class's own buffer and finished there; the glass glow, arcs, streams and a fed
+  item's flash are light at the same stage (late under a pack); only the critical alarm round the outside edges is
+  drawn after the particles. What moves and how is `WellheadWorks` (pure, `WellheadWorksTest`). The collar tells
+  clients what it swallowed by a block event (`FED_EVENT`: item id shifted, count up to four; `RiftCollarBlock`
+  forwards `triggerEvent`, which a kinetic block does not do by itself), and syncs `Drawing` and the tank level each
+  second it changes by a sixty-fourth. A well's tear is drawn `WellheadWorks.tearSize` times a loose one's, because the
+  port in the middle of every face stands square in front of it. Outside, on every tier (after the particles): port
+  cores throbbing with the outer ring's angle (`WellheadWorks.portPulse`) and flaring white on a fed item's flash, a
+  turning ring of light on the collar's face, a fed item sinking into the hatch (`WellheadWorks.enter`, before its fall
+  inside; hidden when a funnel sits on the hatch, hence the flare). **Glows laid on a block's face (ports, collar ring)
+  are drawn with no depth test** (`LightStrokes.Layer.THROUGH`) and only where `faceSeen` (face turned to the eye,
+  one `level.clip` ray clear) says so: depth-tested, they flickered and vanished while the owner walked or
+  sprint-jumped towards a port, at 0.012 and at 0.045 off the face alike. Do not put a decal back on a depth test (owner confirmed it holds, 2026-11-22). A tier I frame has no glass, so its inside is not
+  drawn and its arcs crawl along its casing edges (`edgeArcs`). `wellheadWorks` in the client config.
 - **A wellhead has one shaft, on the collar, looking out.** The relics' gearbox bug again: a second shaft
   anywhere in the frame passes rotation through it. Ports have block entities only because Create's pipes and
   funnels will not join a block without one, and are registered by block, not block entity type, because they
   hold no tank for `CapabilityCoverageTest` to find.
+- **A wellhead's cage is shown, and a stabiliser in it says so.** `WellheadCage` (pure) is where a player is told to
+  put stabilisers: on the fissure's level - the only height a ring balances at - `CLEARANCE` blocks beyond the
+  frame, off every face's middle line (shafts, taps, hatch), greedily chosen a place ahead so the cage ends
+  balanced round whatever already stands. `WellheadCageView` draws it only while a stabiliser is in hand and the
+  cage is short (guide manner, four layers), plus the cradle's motes into the frame from every counted stabiliser
+  while `steadying()` (speed share above nought). The collar sends `Needed`, `Steadying` and `StabiliserReach`, and
+  sends them itself when they change, since an idle well changes no strain. A stabiliser asks
+  `RiftCollarBlockEntity.steadiedFrom` (same rule and reach as the collar's count) after a cradle, giving
+  `WELL_STEADYING` / `WELL_ATTENDING`; before this it said "not linked" while being counted. `WellheadCageTest`.
 - **A well settles or runs away, and which is `WellheadReactor`'s arithmetic, not a threshold.** Pressure rises
   with the square of strain and damping only with strain itself, so there is a lower meeting where a kept well
   settles and an upper one past which it cannot come back. Changing `wellheadPressure`, `wellheadFeedback`,
@@ -1319,6 +1533,12 @@ These have each cost a real bug. Breaking one usually produces something that dr
   static initialiser calls `DeferredRegister.register` and dies with "Not bootstrapped". The Display
   Link sources hold `() -> AWBlockEntities.X.get()` rather than the holder itself for exactly this
   reason: the lambda body is not loaded until it runs, which keeps the whole source list testable.
+- **A tier's price per block is its own, not `distanceMultiplier`.** `WarpCost.distancePrice` lowers
+  the server's figure for any tier whose range one charge would not otherwise cover, so a hull of
+  `massReference` reaches the whole range. Build a price with `WarpCost.fromConfig` (or `defaults` in a
+  test), never from `AWConfig.DISTANCE_MULTIPLIER` directly. Before 2026-11-07 one price served every
+  tier, and the Mk III and Singularity could never reach their range; a player reported it as "very low
+  range even on a small hull".
 
 ---
 
@@ -1367,6 +1587,35 @@ the Probe's UI says "Scan ahead", not "Throw sounding", deliberately.
 - **The unreleased version is 1.4.0.** It was called 1.3.1 until 2026-10-12, when the owner renamed it for its
   size: commits headed "1.3.1" on `main` are part of it, and the changelog has no 1.3.1 section. Anything newer than
   those commits is whatever `git status` shows.
+- **The handbook is an old navigator's diary (2026-11-22; seen in game the same day).** The owner's choices: an
+  unnamed first-person navigator with dates in passing, numbered steps kept, Minecraft's own font, and the book's
+  boards and paper left alone - only the words and the pictures changed. 15 chapters, 54 pages; a new *Ship's
+  Fittings* chapter holds the drive modules. The words were written to a scratch fit check copied from
+  `GuidebookTest` (a page with a 44px picture holds about ten lines of 23 characters, which is why the voice is a
+  clipped log). Every picture in `GuideDiagrams` is now an ink sketch - sepia lines, hatching, contour maps, a
+  violet wash for rifts, nothing filled or glowing - built from pen helpers at the top of that class; the palette is
+  `AWBookStyle.SEPIA*`, `RIFT_WASH`, `RED_INK`. `GuidebookTest` now also holds that every block and item is named in
+  the book as the game names it (`NOT_IN_THE_BOOK` is the exempt list), that no old `guide.*` line is left in the
+  lang file, and that every picture moves; run it with `GUIDE_SHEETS` set to a folder (and `--rerun`) to get a PNG
+  of every sketch at four moments without starting the game. The handbook draws each sketch inside
+  `GuiGraphics.drawManaged`, so its hundreds of strokes are one batch. *Seen in game:* all 27 spreads paged through;
+  every page fits, no raw keys, sketches animate. Step numbers of 10 and over ran into their sentence and now hang
+  into the margin; that fix was checked after a restart. The first wording was rejected by the owner as
+  advertising-speak; it was rewritten plainly, two versions a page (A: plain explanation; B: the same plus one
+  thing that happened to the navigator), and the owner picked one per page - mostly B - with notes: the reader
+  has the book, not the ship; there is no "console", say "the drive"; the Rift Plotter was built from a ruin
+  after raiders robbed the crew with one; the Sunderer is cursed; the wellhead is a reactor of sorts the
+  artificer built from ancient schematics. The picked text has passed `GuidebookTest` but not been paged through
+  in game.
+- **Every placeable block picks up with a wrench (2026-11-12; seen in game 2026-11-19).** Kinetic blocks get it from
+  Create's `IWrenchable`; the rest are listed in `data/create/tags/block/wrench_pickup.json`, which Create's wrench
+  reads for blocks that are not `IWrenchable` (sneak-click only, no turning, loot table drops then `destroyBlock`).
+  A new non-kinetic block goes in that tag. Warp Glass is left out on purpose; the owner was unsure about it.
+  Scarred Stone is in neither and does not come up either. *Seen 2026-11-19* (survival player, Create 6.0.10): all 26
+  single blocks - the 16 in the tag, the five drives, Cooling Vent, Drive Extender, Rift Gate, Sunderer and Collar -
+  went into the inventory as one item each, nothing dropped; the Cradle from a side part, the Plotter from a base and
+  the Ward from a top corner each came up whole (27 blocks gone, one item, nothing dropped). Not tried: a block
+  aboard a ship, a formed wellhead's casing or collar, a block with contents (a drive with essence).
 - **A first pass in a running game was made on 2026-10-10**, one player, driven through the Minecraft MCP
   server in a flat creative world. It supersedes "not yet seen in game" below for exactly these, and for
   nothing else. *Worked:* the cradle (panel, Begin, a fold of eight, a full collapse that spat and threw
@@ -1431,6 +1680,12 @@ the Probe's UI says "Scan ahead", not "Throw sounding", deliberately.
   collar, the ports and Scarred Stone wear placeholder textures. The panel is plain vanilla drawing, not the
   house style of the other screens. The meltdown, the zone, the panel and every sound can only be judged by
   running one: `/aerowarptics wellhead meltdown` sends the nearest formed well over. The wiki is not updated.
+  *2026-11-22, tier III showcase well in `gate_ship_test`, through the MCP server:* the tear seen through the glass
+  under Sodium; the agitator turning with the shaft; the glass glow at calm, tearing and critical and the critical
+  alarm round the edges, all read at noon (stills only). *Not seen:* a fed item's fall (the crate feeds it, but no
+  still caught one), the streams to a tap, a deep pool (the tank drains as fast as it fills there), arcs, the idle
+  breathing with the shaft stopped, and anything under a shader pack. Tier I: the port cores' glow seen at noon from
+  six blocks, and steady while walking and sprint-jumping (owner); its collar ring not seen (a creative motor sits against the collar's face there), nor its casing arcs.
 - **The Rift Ward (`docs/rift-ward-plan.md`, every phase) is built and unit-tested, not yet seen in game.**
   The arithmetic, the registry, the wiring and the scene's timing are tested. Whether a field turns a real ship,
   how the scene reads from the ground and from a deck, the weight's poses, the panel and the rim guide can only be
@@ -1454,14 +1709,41 @@ the Probe's UI says "Scan ahead", not "Throw sounding", deliberately.
   station, a fouled lane, stern first, a slip that is not square to the compass, a second player and networks,
   a fleet into berths, a crossing into another dimension, a shader pack, and how the turn reads from the deck. *Not built:* see the note at the top of the plan. The
   wiki is not updated.
-- **The Rift Bond and whole-vessel sizing are built and unit-tested, not yet seen in game.** The block, its
-  tuning, the ledger and the box arithmetic are tested. Whether bonded sections really go through together,
-  how a sectioned ship's larger rift and landing behave, and the block's look can only be judged in a running
-  game. It has a JEI page but no Ponder scene, handbook page or advancement, and its texture is a placeholder.
+- **The Rift Bond and whole-vessel sizing are built, unit-tested and seen in game.** 2026-10-10: two NBT-tuned 5x5
+  sections summoned by beacon arrived together 154 blocks away. 2026-11-19: a 9x7 Creative-drive hull and a loose
+  5x5 section 2 blocks off it, bonded by NBT, launched from the Astrolabe: the dry run read "the hull and 1 part(s)",
+  mass 89, rift sized across both (14.1 across, r 10.4), and both landed 500 blocks west in the same formation,
+  the hull 0.01 off its mark. **Bug found:** a player standing on the bonded section was not carried - `CrewManifest`
+  logged "boarded with 0 aboard" and the player was left on the ground where the fold began, because
+  `Airship.crew()` counts only players whose tracking sub-level is the hull itself, never its `parts()` (so docked
+  ships' crews are probably left too). **Fixed 2026-11-22:** the warp's crew is now the whole vessel's
+  (`Airship.vesselCrew()` / `crewOf` / `passengersOf`, each player once via `Aboard.once`): `CrewManifest`,
+  `WarpPassengers`, the drive's corridor/supercruise/exit/ward cues and criteria, and the flotilla cues. Seats stay in
+  the hull's frame (parts move rigidly with it, and the crossing shift is the hull's). Seen in game the same day: two
+  bonded 5x5 sections, player on the section without the drive - "boarded with 1 aboard", the wash from the start,
+  carried 298 blocks to the same spot on that deck; then teleported 40 blocks off it mid-transit, and put back and
+  carried home with it. `crew()` itself is unchanged (cross-dimension `seated()` loops it per member); gates, the
+  plotter, the Berth and the residency "attended" check still ask the hull alone. Not tried: a docked ship's crew,
+  a cross-dimension warp with crew on a part, the reach limit, sneak-clear, a turned ship. It has a JEI page but no Ponder scene, handbook page or advancement, and its texture is a placeholder.
   A flotilla escort built in sections is still measured by its own hull only (`SafeArrival.Companion`,
   `exactly`), as are a free cruise's sensor, gates and the plotter.
+- **Dimensional Sable 1.1.0 and Curios, seen in game 2026-11-19** (one player, fresh flat world, Sable 2.0.6, Create
+  Aeronautics 1.3.2, DS 1.1.0, Curios 9.5.1; Sable Companion 1.6.0 loaded alongside without complaint).
+  - *DS 1.1.0:* the bridge found `dev.egg.dimensionalsable.SubLevelWarper.warpConnectedSubLevels`. A 63-mass
+    creative-drive hull, crew of one, crossed Overworld -> Nether and back (`crossed ... parts=1 in 30 ms`): same
+    UUID on both sides, no copy left behind, the hull drawn on arrival, crew standing on the deck, both kinetic
+    machines turning (no relink needed), settled 0.01 blocks and 0.02 degrees off its mark, drive back to CHARGED,
+    and the Astrolabe still holding its course. `ShipWatch` logged "removed from ... - kept, now in ...", and the
+    hold picked the ship up in the new dimension under the same UUID. The Nether launch was first refused with
+    `no_clear_launch` for netherrack 24 blocks ahead of the bow, and went once that was cleared. Not tried: a tall
+    hull (section count), bearings, a seated rider, the End, a world whose ships were made under 1.0.5.
+  - *Curios:* Rift Goggles in the Curios head slot, helmet slot empty - a fissure became targetable and drawn, Create's
+    goggle overlay read it (10.5k mB), and the goggles were drawn on the player's head in third person; taken off,
+    the fissure could not be targeted again.
 - Remote is `https://github.com/ICEconchy/Aerowarptics.git`.
-- Licence is CC BY-NC-SA 4.0 (`LICENSE`, `mod_license` in `gradle.properties`).
+- Licence is CC BY-NC-SA 4.0 (`LICENSE`, `mod_license` in `gradle.properties`). Code borrowed from
+  anyone else gets a credit comment where it sits and its licence notice under "Third-party code" in
+  `LICENSE`; so far that is only Dave Hoskins' MIT "Hash without Sine" in the `passage_*.fsh` shaders.
 - `Depends/` is **gitignored** and was purged from history before the repo went public. The README's
   "Building" section lists the jars to put there. Never commit a third-party jar again.
 - Nothing machine-specific belongs in a committed file. `deploy_dir` is blank in `gradle.properties`
@@ -1479,6 +1761,46 @@ the Probe's UI says "Scan ahead", not "Throw sounding", deliberately.
   made pale). *Not tried:* a misfire, the hand's take of a real block, a wellhead round a conjured tear, sound,
   and how any of it moves - stills only.
 
+- **Routes on demand replaced far stubs (2026-11-19 to 2026-11-20).** Railheads, links made from a schedule's
+  "no station" step, the exit-clear hold, Set Route as an idle railhead's fallback, legacy-lane migration, and the
+  station-loss mixin (`TrackGraphMixin`, 2026-11-12). Unit-tested (`RailRoutesTest`, `RailLaneTest`,
+  `RailGateLogicTest`, `RailWiringTest`).
+  - *Seen in game 2026-11-20* (`rail_gates_test`: overworld gate -> Nether gate, train Gatebound, stations Alpha
+    and Bravo; a copy from before the test is kept as `rail_gates_test_before_railheads`):
+    - an old lane migrated on load: far stub and corridor east end taken up, the track left a railhead bound to its
+      own corridor;
+    - track laid up to a shut gate with no route became a railhead (so did two other gates in the world whose
+      track had always ended at them - expected now, but players will see it);
+    - Set Route's idle fallback linked the two railheads; a link bound both ways, the lent corridor's west end left
+      unbound;
+    - with Set Route cleared and nothing linked, a schedule naming Bravo made the hook fire ("routed through ...
+      for '^Bravo$'"), the planner linked the direct pair, and the train ran Alpha -> Bravo -> Alpha, each gate
+      dialling, paying and shutting itself;
+    - a train held at a pane while its link was torn up asked again by itself (`RailRouting.rerouteHeld`: "no
+      route", then "route asked for" the moment the far railhead was re-laid) and went through;
+    - `linkBound` held a train briefly ("not linked yet") while the far chunk loaded, then let it through;
+    - no "put N edge point(s) back" line in any of it: no station fell off on any join.
+  - *Bugs found in game and fixed the same day:* the planner let each railhead try one link only, so it took a
+    two-gate detour past a direct link (`theDirectLinkBeatsADetourListedFirst`); a held train whose link vanished
+    waited for good, because Create keeps a held train's route and never re-asks (`rerouteHeld`).
+  - *Second pass the same day* (layout scripted as `saves/rail_gates_test/datapacks/awtest`, `function
+    awtest:routes_setup`: gates D and E with stations Charlie and Echo in the overworld, gate C at the end of Bravo's
+    line, a second train assembled at Echo through the station screen):
+    - a station two gates from Alpha (Charlie) was reached by one direct link, which is what the planner does when a
+      direct link is free; a two-link route was planned and run when the direct one was ruled out;
+    - a three-stop loop Alpha -> Bravo -> Charlie -> Alpha through four gates, with a second train running Echo <->
+      Charlie through the same far gate: "waiting for <gate> to be free", the exit hold and relinking took turns for
+      several minutes with no collision (after the two fixes below);
+    - a restart with a train inside a corridor: it finished the trip; another restart cleared a deadlock;
+    - `crossDimension` switched off live: the cross-dimension link was taken down; switched on, the train re-routed;
+    - station names can be given by command: `create:track_station{TargetTrack:[I;-2,0,0],TargetDirection:0b,
+      Migrate:{Name:"Charlie"}}`.
+  - *Fixed in that pass:* the exit rule (now the signal block), the exit-held deadlock, "no path" never retried, a
+    one-second stop at every pane while a corridor's chunk reloaded (dial-ahead now loads the link), and standing
+    links reused after the rules changed.
+  - *Not tried:* a train driven by hand (Create reads driving keys straight from the keyboard; cannot be scripted);
+    player-placed signals narrowing the exit block (the rule is unit-tested only); package schedule steps (not
+    covered by design). Both trains reported "No suitable path" for a moment after each reload before recovering.
 - **Rail gates were built on 2026-10-18** (`docs/rail-gates-plan.md`, which has a status section and where the build
   differs): Create trains through Rift Gates by way of the Rift Corridor dimension.
   - *Seen in game* (flat world, one player, one scheduled train with a Blaze Burner conductor):
@@ -1498,7 +1820,22 @@ the Probe's UI says "Scan ahead", not "Throw sounding", deliberately.
     - dial-ahead never firing;
     - every world calling itself experimental;
     - the Trains tag not fitting.
-  - *Not tried:* the rescue, a refused hang-up, a too-long carriage, several lanes, a gate aboard a ship, and the
+  - *Seen on 2026-11-02* (the `rail_gates_test` world, one lane into the Nether, train stalled by cutting corridor
+    track ahead of it at a slowed tick rate - `/tick freeze` does not stop Create's trains and does stop the gate's
+    motor):
+    - the first version of the door (a shut socket and an open pane, empty-handed, either mouth back to the exact
+      spot) - replaced the same day at the owner's word, see the invariant above. The second version was then seen:
+      no outline in a shut gate; on an open pane an empty hand and a schedule doing nothing to the door, a wrench
+      letting a creative and a survival player in; the near mouth putting you on the overworld gate's track and the
+      far mouth on the Nether gate's apron, both facing away; a survival visit running out at the end it came in by;
+    - the clock (orange in its last ten seconds) and a visit that runs out;
+    - a stopped train with no destination sent on and out; a train still moving 45 s after its gate hung up for
+      lack of essence (the warden's hold); a derailed train lifted back on and driven out; items and a mob put out
+      at the railhead; the left-behind rescue;
+    - stations put back on the graph by `RailPoints` after corridor track changed.
+  - *Found and fixed there:* the server crash and the stuck creative clock above.
+  - *Not tried:* a refused hang-up, a too-long carriage, several lanes, a gate aboard a ship, riding through as a
+    visitor (the clock restarts rather than pauses after a ride - read off the code, not seen), and the
     corridor as seen while riding. Create stations on track whose graph a lane changes sit out of the graph until their
     own chunk ticks; the far end's hold covers the near ones. Never `/ride` a carriage when testing: Create crashes at
     the portal on a passenger with no seat.
@@ -1524,6 +1861,34 @@ the Probe's UI says "Scan ahead", not "Throw sounding", deliberately.
   clock stopped (`Unsettled` -1), and breaking a casing restarted it for a whole window (break + 24000). Every
   Sunderer sound is a vanilla event that resolves, and none was reported missing; *how any of it sounds is
   unheard*, and nothing of how it moves was judged - each screenshot costs about five seconds of game.
+- **The Emergency Button and the Pedestal Button were built on 2026-11-05** from the artist's two Blockbench models
+  (`link_button` is the pedestal; its export carried a hidden `RULER` cube, dropped, and the emergency export three
+  `#missing` faces, pointed at its sheet; the cover was cut out into `emergency_button_lid`, swung by
+  `EmergencyButtonRenderer`). *Seen in game the same day, on a Creative drive, one player:* a press with the drive
+  parked said nothing to stop and left the charge; pressed while spinning up it stood down where it was, charge
+  100% to 0, cooldown the tier's figure; pressed in the passage it held the hull where it was; pressed in the
+  corridor the hull was put back at its start (x -39 to -1.6) and the rift was sent a slam; pressed coming out of the
+  far rift it braked evenly over ten ticks and stopped 13.6 blocks short. The cover swung up; a broken button
+  dropped with its binding, and placing it put the binding back into the block. A Pedestal Button pressed lit the
+  lamp beside it and, over a Create link on the same two items, a receiver's lamp for the pulse and no longer; both
+  slots took their items where the plates are. *Seen 2026-11-19 (Creative drive, cruise top 90 b/s):* a button on
+  the ground bound to a cruising ship's drive, cover lifted and button pressed under `/tick freeze`, logged
+  `emergency stop ... cruise CRUISING -> BRAKE`, and on unfreezing the hull went from 30 b/s to rest within 5 ticks
+  (about 3 blocks), charge emptied, "cooldown 0 ticks (uncooled)". A Pedestal Button aboard a ship lit a Create link
+  receiver's lamp on the ground 35 blocks away and not one 330 blocks away, so the link range is read from the
+  ship's world position, not its plot (a ground pedestal on the same frequency was the control). *Not tried:* how
+  the drive's emergency clip, the steam and the slam look in motion or sound; a mid-length cooldown (the Creative
+  tier's is 0).
+- **A free cruise does not hold the hull's attitude (seen 2026-11-19, not yet judged a bug).** `Airship.cruiseVelocity`
+  replaces the horizontal velocity and hands angular velocity back untouched (steering is the player's), and no
+  `AttitudeHold` runs in a cruise. A bare test hull (9x7 plank deck, four levitite pillars, no stabilisers) pitched
+  from 2 to about 28 degrees in 2.5 s while accelerating to 30 b/s at the default top speed of 90, and was left
+  pitched 26 degrees at rest after the stop. At 960 b/s (the owner's instance config sets Singularity and Creative
+  `cruiseSpeed` to 960; the code defaults are 30/45/60/90/90) the same hull tumbled end over end, threw its crew,
+  and was still spinning after the drop-out. A ship with Aeronautics' own stabilisers was not tried. *The same day, after the owner asked for the cover to have its own hit box:* with time
+  frozen, a click where the button is under a shut cover lifted the cover and pressed nothing; the face beside the
+  button and the lifted cover itself each dropped it, pressing nothing; and a click on the middle of the lifted
+  button pressed it. Only from in front of a south-facing button.
   The client trace "has drawn no frame by tick 41" was a false alarm on every run (it waited for the seed, which
   is born at tick 120) and now means the pass reached the scene.
 
@@ -1532,9 +1897,18 @@ the Probe's UI says "Scan ahead", not "Throw sounding", deliberately.
 See **`docs/remediation-plan.md`** for the full audit findings and a phased fix plan. The two that
 matter most:
 
-1. **More than 256 visible Warp Anchors throws `EncoderException`** when any player opens an
-   Astrolabe. `quoteAll` is uncapped against a `list(256)` codec. Reachable in normal play.
-2. **The `INTERRUPTED` stall on large hulls.** The drive stops ticking at the crossing. Survivable —
+1. **Fixed: more than 256 visible Warp Anchors threw `EncoderException`** when any player opened an
+   Astrolabe (`quoteAll` was uncapped against a `list(256)` codec). `PacketLists.cap` now sends the nearest
+   usable 256. *Seen in game 2026-11-19:* with 274 anchors (`aerowarptics_test:stress_anchors`) the chart opened
+   reading "nearest 256 of 274 anchors", with no disconnect and nothing logged. Side effect: an anchor in another
+   dimension ranks last, so with 256 or more anchors nearer it drops off the list (the Nether anchor did).
+2. **The `INTERRUPTED` stall on large hulls - not reproduced since.** *2026-11-19:* a 644-block hull (24x20 deck,
+   mass 403) with a crew of one, launched from its Astrolabe to an anchor 2,882 blocks away in unloaded ground
+   ("landing will unload (drive keeps it loaded)"), went through with no `INTERRUPTED`: 99 chunks preloaded, the
+   arrival held, crew carried 2,795 blocks, settled 0.01 off and 0.00 degrees off, `loaded=true held=true
+   durable=true`, the player on the deck at the far end. `PlayerMoveGuard` was seen doing its job there ("refused a
+   move by ICEconchy of 2796.35 blocks in one tick ... stale pose"). The earlier 585-block runs were uncrewed beacon
+   summons. Original description: the drive stops ticking at the crossing. Survivable —
    the ship arrives, `CrewManifest` places the crew — but real. Likeliest cause: Sable unloading the hull
    at the crossing because the ground under it was not block-ticking. Now doubly addressed, neither yet
    confirmed in game: the arrival ticket reaches where a long hull reappears, and every running sequence

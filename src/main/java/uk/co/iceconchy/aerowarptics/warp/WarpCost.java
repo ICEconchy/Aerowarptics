@@ -33,17 +33,61 @@ public final class WarpCost {
     public static Formula defaults(RiftDriveTier tier) {
         RiftDriveTier.Defaults d = tier.defaults();
         double range = tier.creative() ? d.maximumRange() : Math.min(d.maximumRange(), DEFAULT_MAXIMUM_DISTANCE);
-        Formula formula = new Formula(DEFAULT_BASE_COST, DEFAULT_DISTANCE_MULTIPLIER, DEFAULT_SIZE_MULTIPLIER,
-                DEFAULT_MASS_REFERENCE, d.costEfficiency(), minimumDistance(tier, DEFAULT_MINIMUM_DISTANCE),
+        Formula formula = new Formula(DEFAULT_BASE_COST,
+                distancePrice(DEFAULT_DISTANCE_MULTIPLIER, DEFAULT_BASE_COST, DEFAULT_SIZE_MULTIPLIER,
+                        d.costEfficiency(), range),
+                DEFAULT_SIZE_MULTIPLIER, DEFAULT_MASS_REFERENCE, d.costEfficiency(),
+                minimumDistance(tier, DEFAULT_MINIMUM_DISTANCE),
                 unlimited(range) ? Double.POSITIVE_INFINITY : range);
         return tier.creative() ? formula.free() : formula;
+    }
+
+    /**
+     * What one block of a jump costs a tier, before the tier's efficiency divides it.
+     *
+     * <p>The server's {@code distanceMultiplier}, unless the tier's range is further than one charge
+     * would carry a ship at that price - then less, by exactly enough that a hull weighing
+     * {@code massReference} reaches the whole range on a full charge. A lighter hull has charge to spare
+     * at the range; a heavier one still falls short of it, which is the mass doing its job.
+     *
+     * <p>One price for every tier is what left the long-haul drives unable to use their range. A full
+     * charge bought a Mk III 55 km of its 120 and a Singularity 75 km of its 2,000, whatever the ship
+     * weighed, and the console read "Max Range" beside a Ship Range less than half of it - which players
+     * took, reasonably, for their hull being too heavy. Every tier that already reached its range on the
+     * shared price keeps it, so the change costs nothing to the drives that worked.
+     *
+     * <p>Worked out from the other settings rather than set per tier, so a server that lengthens a tier's
+     * range or changes its efficiency cannot bring the same gap back without meaning to. A server that
+     * wants a drive held short by its charge says so by shortening the range instead, which the screens
+     * then show truthfully.
+     *
+     * @param configured     the server's {@code distanceMultiplier}: the most a block may cost any tier
+     * @param baseCost       the server's {@code baseWarpCost}
+     * @param sizeMultiplier the server's {@code sizeMultiplier}, which is what a hull of
+     *                       {@code massReference} adds to every jump
+     * @param efficiency     the tier's {@code costEfficiency}
+     * @param range          the tier's range, after the server's global cap
+     */
+    public static double distancePrice(double configured, double baseCost, double sizeMultiplier,
+                                       double efficiency, double range) {
+        // An unlimited range cannot be priced to; a drive with one keeps the shared price.
+        if (!(range > 0.0D) || unlimited(range) || !Double.isFinite(range)) {
+            return configured;
+        }
+        double spare = Math.max(0.01D, efficiency) - baseCost - sizeMultiplier;
+        if (!(spare > 0.0D)) {
+            // A reference hull's fixed costs alone take a full charge: no price per block can help it,
+            // and the shared one is what such a tier was always priced at.
+            return configured;
+        }
+        return Math.min(configured, spare / range);
     }
 
     /**
      * A frozen snapshot of the cost settings for one drive tier.
      *
      * @param baseCost           flat cost of opening a rift, as a fraction of a full charge
-     * @param distanceMultiplier extra cost per block travelled
+     * @param distanceMultiplier extra cost per block travelled - this tier's own, see {@link #distancePrice}
      * @param sizeMultiplier     extra cost per {@code massReference} units of airship mass
      * @param massReference      mass counting as one unit of {@code sizeMultiplier}
      * @param efficiency         tier cost divisor; higher is cheaper
@@ -104,7 +148,7 @@ public final class WarpCost {
          * report. The range is only reachable while the cost of reaching it fits in one charge; a heavy
          * hull spends so much of that charge on its own mass that it runs out of charge long before it runs
          * out of range, and every anchor between the two is refused as {@link WarpFailure#DESTINATION_TOO_FAR}.
-         * With the shipped settings the long-haul tiers never reach their range at all, whatever their mass.
+         * Up to {@code massReference} every tier reaches its whole range: {@link #distancePrice} sees to it.
          *
          * @return the reach in blocks, never beyond {@link #maximumDistance}; or {@code -1} when no jump at
          * all is possible - the mass alone costs a full charge, or what is left will not reach
@@ -172,10 +216,13 @@ public final class WarpCost {
      */
     public static Formula fromConfig(RiftDriveTier tier) {
         double range = tier.maximumRange();
+        double baseCost = AWConfig.BASE_WARP_COST.get();
+        double sizeMultiplier = AWConfig.SIZE_MULTIPLIER.get();
         Formula formula = new Formula(
-                AWConfig.BASE_WARP_COST.get(),
-                AWConfig.DISTANCE_MULTIPLIER.get(),
-                AWConfig.SIZE_MULTIPLIER.get(),
+                baseCost,
+                distancePrice(AWConfig.DISTANCE_MULTIPLIER.get(), baseCost, sizeMultiplier,
+                        tier.costEfficiency(), range),
+                sizeMultiplier,
                 AWConfig.MASS_REFERENCE.get(),
                 tier.costEfficiency(),
                 minimumDistance(tier, AWConfig.MINIMUM_WARP_DISTANCE.get()),

@@ -64,6 +64,11 @@ import java.util.UUID;
  * What it loses that is this mod's own - the ship's UUID and its user data - the drive carries across itself;
  * see {@code RiftDriveBlockEntity.finishCrossing}.
  *
+ * <p>All of that is how Dimensional Sable 1.0.x behaves. From 1.1.0 it moves a vessel in place - same UUID,
+ * same plot, contraptions still running, riders still seated - so most of the repairs find nothing to do:
+ * the seats and bearings are only touched when they are not already right, the drive's move is nothing, and
+ * the UUID it maps from is the one it maps to. They are kept so that either version works.
+ *
  * <h2>The order that matters</h2>
  * Nothing moves when the rift opens. The crossing happens where a same-dimension warp teleports, deep
  * inside the fold, after the arrival has been proven.
@@ -248,6 +253,15 @@ public final class CrossDimensionWarp {
                     target.removeSubLevel(copy, SubLevelRemovalReason.REMOVED);
                 }
             }
+            reassembleLater(sourceLevel.dimension(), bearings);
+            refused(airship, destination, WarpFailure.RELOCATION_FAILED);
+            return WarpFailure.RELOCATION_FAILED;
+        }
+        if (parts <= 0) {
+            // Declined without throwing - it does that when it finds no container on either side, or thinks
+            // the vessel is already there. Nothing moved, so the originals are as they were.
+            AeroWarptics.LOGGER.error("Dimensional Sable moved nothing when asked to move {} into {}", airship,
+                    destination.dimension().location());
             reassembleLater(sourceLevel.dimension(), bearings);
             refused(airship, destination, WarpFailure.RELOCATION_FAILED);
             return WarpFailure.RELOCATION_FAILED;

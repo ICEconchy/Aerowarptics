@@ -186,14 +186,20 @@ class LangFormatTest {
         assertTrue(problems.isEmpty(), String.join("\n", problems));
     }
 
-    /** Every entry that ships is at least well-formed as a format string. */
+    /**
+     * Every entry that ships is at least well-formed as a format string.
+     *
+     * <p>The well-formed tokens are taken out first and whatever {@code %} is left is the stray one. Looking at each
+     * {@code %} on its own instead called the second half of an escaped {@code %%} stray, which is how a percent
+     * sign has to be written.
+     */
     @Test
     void noTranslationHasAStrayPercent() {
         List<String> problems = new ArrayList<>();
+        Pattern token = Pattern.compile("%(?:%|(?:\\d+\\$)?[sd])");
         for (Map.Entry<String, com.google.gson.JsonElement> entry : lang().entrySet()) {
             String value = entry.getValue().getAsString();
-            Matcher stray = Pattern.compile("%(?![sd%]|\\d+\\$[sd])").matcher(value);
-            if (stray.find()) {
+            if (token.matcher(value).replaceAll("").contains("%")) {
                 problems.add(entry.getKey() + " = \"" + value + "\" has a stray %");
             }
         }

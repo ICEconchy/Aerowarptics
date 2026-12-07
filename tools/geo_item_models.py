@@ -64,6 +64,9 @@ MODELLED = {
     "berth": "aerowarptics:block/berth",
     "cooling_vent": "aerowarptics:block/cooling_vent",
     "drive_extender": "aerowarptics:block/drive_extender",
+    # The artist's whole button, cover and all: the block's own model leaves the cover to its renderer.
+    "emergency_button": "aerowarptics:block/emergency_button_full",
+    "pedestal_button": "aerowarptics:block/pedestal_button",
     "rift_bond": "aerowarptics:block/rift_bond",
     "rift_probe": "aerowarptics:block/rift_probe",
     "rift_gate": "aerowarptics:block/rift_gate",

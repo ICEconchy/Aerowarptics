@@ -59,14 +59,10 @@ public class BerthScreen extends AbstractSimiScreen {
         LENGTH, WIDTH, HEIGHT, YAW, EAST, UP, SOUTH, PRIORITY
     }
 
-    private static final int STONE = 0xE8_2A2336;
-    private static final int BRASS_DARK = 0xFF_7A6038;
-    private static final int BRASS = 0xFF_B08D57;
     private static final int BRASS_LIGHT = 0xFF_D8B068;
     private static final int TEXT = 0xFF_E6E1D6;
     private static final int FAINT = 0xFF_8E86A0;
     private static final int GLYPH = 0xFF_A060F0;
-    private static final int INK = 0xFF_2A1C0C;
 
     private static final float CAMERA_PITCH = 0.9F;
     private static final float CAMERA_YAW = 0.6F;
@@ -152,14 +148,14 @@ public class BerthScreen extends AbstractSimiScreen {
         if (tab == Tab.WHO) {
             if (reserve == BerthReserve.NETWORK) {
                 Rect box = BerthLayout.textBox(sidebar.rows().get(1));
-                networkBox = new EditBox(font, box.x(), box.y(), box.width(), box.height(),
+                networkBox = new AWEditBox(font, box.x(), box.y(), box.width(), box.height(),
                         AWLang.translate("gui.berth.network").component());
                 networkBox.setMaxLength(NetworkRules.NAME_MAX);
                 networkBox.setValue(network);
                 addRenderableWidget(networkBox);
             }
             Rect box = BerthLayout.textBox(sidebar.rows().get(3));
-            nameBox = new EditBox(font, box.x(), box.y(), box.width(), box.height(),
+            nameBox = new AWEditBox(font, box.x(), box.y(), box.width(), box.height(),
                     AWLang.translate("gui.berth.name").component());
             nameBox.setMaxLength(BerthRules.NAME_LENGTH);
             nameBox.setValue(name);
@@ -483,11 +479,8 @@ public class BerthScreen extends AbstractSimiScreen {
         int x = frame.x();
         int w = frame.width();
         int h = frame.height();
-        graphics.fill(x, 0, x + w, h, STONE);
-        graphics.fill(x, 0, x + 2, h, BRASS_DARK);
-        graphics.fill(x, 0, x + 1, h, BRASS_LIGHT);
         // The strip's seam is lit as the bollard's lamp is.
-        graphics.fill(x + 4, 4, x + 5, h - 4, AWAnim.blend(0xFF_2A1838, lamp(berth.state()), berth.enabled() ? 0.8F : 0.0F));
+        AWRelicStyle.sidebar(graphics, x, w, h, false, AWAnim.blend(AWRelicStyle.UNLIT, lamp(berth.state()), berth.enabled() ? 0.8F : 0.0F));
 
         graphics.drawString(font, AWScreenStyle.trim(font, AWLang.translate("gui.berth.title").string(),
                 side.header().width()), side.header().x(), side.header().y() + 2, BRASS_LIGHT, false);
@@ -495,11 +488,8 @@ public class BerthScreen extends AbstractSimiScreen {
         for (int i = 0; i < side.tabs().size(); i++) {
             Rect rect = side.tabs().get(i);
             boolean on = Tab.values()[i] == tab;
-            graphics.fill(rect.x(), rect.y(), rect.right() - 1, rect.bottom(), on ? BRASS : BRASS_DARK);
-            graphics.fill(rect.x(), rect.y(), rect.right() - 1, rect.y() + 1, on ? BRASS_LIGHT : BRASS);
             Component label = AWLang.translate("gui.berth.tab." + Tab.values()[i].key).component();
-            graphics.drawString(font, label, rect.x() + (rect.width() - font.width(label)) / 2, rect.y() + 3,
-                    on ? INK : 0xFF_E8D8B0, false);
+            AWRelicStyle.tab(graphics, font, rect.x(), rect.y(), rect.width(), rect.height(), label, on);
         }
         List<Rect> rows = side.rows();
         switch (tab) {
@@ -577,23 +567,17 @@ public class BerthScreen extends AbstractSimiScreen {
         float fraction = BerthLayout.sliderFraction(value(slider), min(slider), max(slider));
         AWScreenStyle.bar(graphics, track.x(), track.y(), track.width(), track.height(), fraction, AWScreenStyle.ACCENT_DIM);
         int knob = track.x() + Math.round(track.width() * AWAnim.clamp(fraction));
-        graphics.fill(knob - 2, track.y() - 2, knob + 2, track.bottom() + 2, AWScreenStyle.ACCENT);
+        AWScreenStyle.knob(graphics, knob, track.y() - 2, track.bottom() + 2, AWScreenStyle.ACCENT);
     }
 
     private void button(GuiGraphics graphics, Rect rect, Component label, boolean active) {
-        graphics.fill(rect.x(), rect.y(), rect.right(), rect.bottom(), active ? BRASS : BRASS_DARK);
-        graphics.fill(rect.x(), rect.y(), rect.right(), rect.y() + 1, active ? BRASS_LIGHT : BRASS);
-        graphics.fill(rect.x(), rect.bottom() - 1, rect.right(), rect.bottom(), 0xFF_4A3820);
-        String shown = AWScreenStyle.trim(font, label.getString(), rect.width() - 4);
-        graphics.drawString(font, shown, rect.x() + (rect.width() - font.width(shown)) / 2,
-                rect.y() + (rect.height() - 8) / 2, active ? INK : 0xFF_6A5A40, false);
+        AWRelicStyle.button(graphics, font, rect.x(), rect.y(), rect.width(), rect.height(), label, active);
     }
 
     /** A switch: a small lamp, lit or not, and what it switches. */
     private void toggle(GuiGraphics graphics, Rect row, Component label, boolean on) {
         int y = row.y() + (row.height() - 10) / 2;
-        graphics.fill(row.x(), y, row.x() + 10, y + 10, BRASS_DARK);
-        graphics.fill(row.x() + 1, y + 1, row.x() + 9, y + 9, on ? GLYPH : 0xFF_16121B);
+        AWRelicStyle.lamp(graphics, row.x(), y, on);
         graphics.drawString(font, AWScreenStyle.trim(font, label.getString(), row.width() - 14), row.x() + 14, y + 1,
                 on ? TEXT : FAINT, false);
     }

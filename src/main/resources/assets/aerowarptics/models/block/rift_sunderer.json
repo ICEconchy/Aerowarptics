@@ -1,8 +1,10 @@
 {
   "parent": "minecraft:block/orientable",
   "textures": {
-    "top": "aerowarptics:block/rift_gate_frame",
-    "side": "aerowarptics:block/rift_gate_frame",
-    "front": "aerowarptics:block/rift_sunderer_front"
+	"top": "aerowarptics:block/rift_sunderer_top",
+    "side": "aerowarptics:block/rift_sunderer_side",
+    "north": "aerowarptics:block/rift_sunderer_front",
+	"south": "aerowarptics:block/rift_sunderer_back",
+	"particle": "aerowarptics:block/rift_sunderer_side"
   }
 }

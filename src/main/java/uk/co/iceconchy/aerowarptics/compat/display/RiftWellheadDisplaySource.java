@@ -1,9 +1,13 @@
 package uk.co.iceconchy.aerowarptics.compat.display;
 
+import com.simibubi.create.api.behaviour.display.DisplaySource;
+import com.simibubi.create.content.redstone.displayLink.DisplayLinkContext;
 import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import uk.co.iceconchy.aerowarptics.registry.AWBlockEntities;
 import uk.co.iceconchy.aerowarptics.util.AWLang;
 import uk.co.iceconchy.aerowarptics.wellhead.RiftCollarBlockEntity;
+import uk.co.iceconchy.aerowarptics.wellhead.RiftWellheadPortBlockEntity;
 import uk.co.iceconchy.aerowarptics.wellhead.WellheadReactor;
 
 /**
@@ -13,6 +17,10 @@ import uk.co.iceconchy.aerowarptics.wellhead.WellheadReactor;
  * <p>The state is the reactor's band while the collar holds a frame, and the reason it holds none while it does
  * not - the same words the goggles use. The heading is the one worth putting on a board: a calm well whose
  * heading reads past ninety is going to run away, and says so here minutes before the comparator does.
+ *
+ * <p>A link on any of the frame's <b>ports</b> reads the collar as well. The ports are where the pipes and funnels
+ * already go, so they are where a player looks to put a link; a port whose frame has come apart reads as no
+ * wellhead and clears the target.
  */
 public class RiftWellheadDisplaySource extends AWDisplaySource<RiftCollarBlockEntity> {
 
@@ -32,6 +40,17 @@ public class RiftWellheadDisplaySource extends AWDisplaySource<RiftCollarBlockEn
     @Override
     protected boolean numeric(int mode) {
         return mode != MODE_STATE;
+    }
+
+    @Override
+    public void registerExtras() {
+        DisplaySource.BY_BLOCK_ENTITY.add(AWBlockEntities.RIFT_WELLHEAD_PORT.get(), this);
+    }
+
+    @Override
+    protected BlockEntity source(DisplayLinkContext context) {
+        BlockEntity at = super.source(context);
+        return at instanceof RiftWellheadPortBlockEntity port ? port.collar() : at;
     }
 
     @Override

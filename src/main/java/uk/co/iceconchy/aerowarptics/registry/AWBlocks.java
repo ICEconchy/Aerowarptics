@@ -277,6 +277,34 @@ public final class AWBlocks {
                     .requiresCorrectToolForDrops()));
 
     /**
+     * An Emergency Button: a covered button bound to one drive, that stops its warp. No light and no redstone -
+     * the owner wanted it pressed by hand and by nothing else. Copper-bodied like the drive's other fittings.
+     */
+    public static final DeferredBlock<uk.co.iceconchy.aerowarptics.button.EmergencyButtonBlock> EMERGENCY_BUTTON =
+            BLOCKS.register("emergency_button", () -> new uk.co.iceconchy.aerowarptics.button.EmergencyButtonBlock(
+                    BlockBehaviour.Properties.of()
+                            .mapColor(MapColor.COLOR_RED)
+                            .strength(2.0F, 6.0F)
+                            .sound(SoundType.COPPER)
+                            .noOcclusion()
+                            .pushReaction(net.minecraft.world.level.material.PushReaction.DESTROY)
+                            .requiresCorrectToolForDrops()));
+
+    /**
+     * A Pedestal Button: a stone button on a column, with a Create Redstone Link in its back. Broken by a piston,
+     * as a button is.
+     */
+    public static final DeferredBlock<uk.co.iceconchy.aerowarptics.button.PedestalButtonBlock> PEDESTAL_BUTTON =
+            BLOCKS.register("pedestal_button", () -> new uk.co.iceconchy.aerowarptics.button.PedestalButtonBlock(
+                    BlockBehaviour.Properties.of()
+                            .mapColor(MapColor.METAL)
+                            .strength(2.0F, 6.0F)
+                            .sound(SoundType.COPPER)
+                            .noOcclusion()
+                            .pushReaction(net.minecraft.world.level.material.PushReaction.DESTROY)
+                            .requiresCorrectToolForDrops()));
+
+    /**
      * A Berth: a bollard that marks out a slip at a Warp Anchor's station. Its lamp is what is in the slip -
      * dark empty, dim with a ship on its way, bright with one held - so a harbour can be read from the air.
      * Never pushed: its record says where its slip is.

@@ -94,7 +94,7 @@ public final class RailScenes {
         scene.idle(20);
 
         scene.overlay().showText(90)
-                .text("Create track run into a Rift Gate becomes a lane, and a train that goes in comes out of the gate it is dialled to")
+                .text("Create track run into a Rift Gate becomes its railhead: the way trains go in, and the way they come out")
                 .pointAt(rails)
                 .placeNearTarget()
                 .attachKeyFrame();
@@ -104,7 +104,7 @@ public final class RailScenes {
                 .rightClick();
         scene.idle(10);
         scene.overlay().showText(90)
-                .text("Set the gate's route at its dial before laying any track. Track run into a gate with no route is refused")
+                .text("Name a station beyond any gate in a train's schedule and the gates it needs are linked as it goes. A train driven by hand goes to the dial's Set Route")
                 .pointAt(face)
                 .colored(PonderPalette.OUTPUT)
                 .placeNearTarget()
@@ -130,7 +130,7 @@ public final class RailScenes {
         scene.idle(100);
 
         scene.overlay().showText(90)
-                .text("At the far gate, track and a short apron are laid for you. Build on from the apron, since re-dialling moves them")
+                .text("A train comes out of the far gate on that gate's own railhead, so run track into every gate a train should reach")
                 .pointAt(middle)
                 .placeNearTarget()
                 .attachKeyFrame();

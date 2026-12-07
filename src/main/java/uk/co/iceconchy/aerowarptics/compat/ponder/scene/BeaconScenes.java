@@ -56,7 +56,7 @@ public final class BeaconScenes {
                 .withItem(beacon);
         scene.idle(15);
         scene.overlay().showText(90)
-                .text("Sneak and right-click a Rift Drive to bind the beacon to it. A plain click would only open the console")
+                .text("Sneak and right-click a Rift Drive to bind the beacon to it. A plain click would only open the drive")
                 .pointAt(face)
                 .colored(PonderPalette.GREEN)
                 .placeNearTarget()
@@ -93,7 +93,7 @@ public final class BeaconScenes {
         scene.idle(100);
 
         scene.overlay().showText(80)
-                .text("If the warp is refused, the beacon says which of these failed, in the same words the drive's own console uses")
+                .text("If the warp is refused, the beacon says which of these failed, in the same words the drive itself uses")
                 .pointAt(face)
                 .colored(PonderPalette.RED)
                 .placeNearTarget();

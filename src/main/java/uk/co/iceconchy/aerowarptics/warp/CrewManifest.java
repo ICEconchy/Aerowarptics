@@ -112,10 +112,11 @@ public final class CrewManifest {
         Booking booking = BOOKINGS.computeIfAbsent(airship.uuid(),
                 id -> new Booking(airship.level().dimension()));
         booking.ticksLeft = graceTicks();
-        record(airship, booking);
+        List<ServerPlayer> crew = airship.vesselCrew();
+        record(airship, crew, booking);
         if (Trace.enabled()) {
             List<String> names = new ArrayList<>();
-            for (ServerPlayer player : airship.crew()) {
+            for (ServerPlayer player : crew) {
                 names.add(player.getGameProfile().getName());
             }
             Trace.log(Trace.CREW, "ship {} boarded with {} aboard: {}", airship.uuid(), names.size(), names);
@@ -129,12 +130,17 @@ public final class CrewManifest {
      * who walks to the bow during the approach arrives at the bow.
      */
     public static void refresh(Airship airship) {
+        refresh(airship, airship.vessel());
+    }
+
+    /** {@link #refresh(Airship)} for a vessel the caller has already worked out this tick. */
+    public static void refresh(Airship airship, List<Airship> vessel) {
         Booking booking = BOOKINGS.get(airship.uuid());
         if (booking == null) {
             return;
         }
         booking.ticksLeft = graceTicks();
-        record(airship, booking);
+        record(airship, Airship.crewOf(vessel), booking);
     }
 
     /**
@@ -142,9 +148,15 @@ public final class CrewManifest {
      *
      * <p>Only people who are aboard update their seat. Somebody who has already come adrift keeps the
      * last seat they were really in, which is the one worth putting them back into.
+     *
+     * <p>Everybody aboard the whole vessel, in the hull's frame - somebody on a Rift Bond section or a
+     * docked ship included. The parts are flown and jumped with the hull as one body, so a seat on one is
+     * as fixed in the hull's frame as a seat on the hull, and the hull's is the frame {@link #crossed}
+     * shifts. Booking the hull's own crew alone was how a player on a bonded section was left where the
+     * fold began.
      */
-    private static void record(Airship airship, Booking booking) {
-        for (ServerPlayer player : airship.crew()) {
+    private static void record(Airship airship, List<ServerPlayer> crew, Booking booking) {
+        for (ServerPlayer player : crew) {
             booking.seats.put(player.getUUID(), airship.toShip(player.position()));
         }
     }

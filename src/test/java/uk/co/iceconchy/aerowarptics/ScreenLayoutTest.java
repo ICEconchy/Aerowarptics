@@ -707,6 +707,24 @@ class ScreenLayoutTest {
     }
 
     /**
+     * A machine window is drawn four pixels up and left of its origin, so it is the drawn window that is
+     * centred and kept on screen: its top-left pixel is never off the screen, and its rims are an even
+     * distance from the edges.
+     */
+    @Test
+    void aMachineWindowIsCentredOnWhatIsDrawn() {
+        int rim = AWLayout.FRAME / 2;
+        // Room to spare: twenty pixels of screen either side of what is drawn, not sixteen and twenty-four.
+        int origin = AWLayout.anchorWindow(240, 200, (240 - 200) / 2);
+        assertEquals(20, origin - rim);
+        assertEquals(20, 240 - (origin - rim + 200));
+        // As tall as the screen: the rim is on its top row, not four pixels above it.
+        assertEquals(rim, AWLayout.anchorWindow(240, 240, 0));
+        // Taller than the screen: still the top-left of what is drawn that stays in view.
+        assertEquals(rim, AWLayout.anchorWindow(240, 300, -30));
+    }
+
+    /**
      * Under the Modulator's swatch grid there is room for whichever of its two legends is showing: the
      * two chips that say what a click does, or - with the grid greyed out - the note that stands in
      * for them, at its longest.

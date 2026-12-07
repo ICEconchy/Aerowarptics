@@ -55,6 +55,7 @@ public final class LevelChangeReset {
         FlotillaEffects.clear();
         WarpEffects.clear();
         PlotterSurveyCache.clear();
+        uk.co.iceconchy.aerowarptics.client.fx.PlotterEffects.clear();
         uk.co.iceconchy.aerowarptics.client.fx.WardEffects.clear();
         uk.co.iceconchy.aerowarptics.client.fx.WellheadSpectacle.clear();
         uk.co.iceconchy.aerowarptics.client.fx.SundererSpectacle.clear();

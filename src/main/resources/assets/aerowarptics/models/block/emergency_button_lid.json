@@ -1,0 +1,169 @@
+{
+  "render_type": "minecraft:cutout",
+  "texture_size": [
+    32,
+    32
+  ],
+  "textures": {
+    "0": "aerowarptics:block/emergency_button",
+    "particle": "aerowarptics:block/emergency_button"
+  },
+  "elements": [
+    {
+      "name": "glass",
+      "from": [
+        5,
+        14.30237,
+        3.54747
+      ],
+      "to": [
+        11,
+        17.30237,
+        9.54747
+      ],
+      "rotation": {
+        "angle": -22.5,
+        "axis": "x",
+        "origin": [
+          8,
+          14.80237,
+          10.54747
+        ]
+      },
+      "faces": {
+        "north": {
+          "uv": [
+            4.5,
+            13.5,
+            9,
+            16
+          ],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [
+            4.5,
+            11,
+            9,
+            13.5
+          ],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [
+            9,
+            11,
+            4.5,
+            13.5
+          ],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [
+            9,
+            13.5,
+            4.5,
+            16
+          ],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [
+            4.5,
+            16,
+            0,
+            11.5
+          ],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [
+            9,
+            11.5,
+            13.5,
+            16
+          ],
+          "texture": "#0"
+        }
+      }
+    },
+    {
+      "name": "hinge",
+      "from": [
+        5,
+        14.30237,
+        9.54747
+      ],
+      "to": [
+        11,
+        15.30237,
+        10.54747
+      ],
+      "rotation": {
+        "angle": -22.5,
+        "axis": "x",
+        "origin": [
+          8,
+          14.80237,
+          10.54747
+        ]
+      },
+      "faces": {
+        "north": {
+          "uv": [
+            3,
+            11,
+            0,
+            11.5
+          ],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [
+            0,
+            11,
+            0.5,
+            11.5
+          ],
+          "texture": "#0"
+        },
+        "south": {
+          "uv": [
+            0,
+            11,
+            3,
+            11.5
+          ],
+          "texture": "#0"
+        },
+        "west": {
+          "uv": [
+            0,
+            11,
+            0.5,
+            11.5
+          ],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [
+            0,
+            10.5,
+            3,
+            11
+          ],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [
+            0,
+            11,
+            3,
+            11.5
+          ],
+          "texture": "#0"
+        }
+      }
+    }
+  ]
+}

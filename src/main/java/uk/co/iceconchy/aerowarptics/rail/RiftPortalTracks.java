@@ -33,8 +33,9 @@ import uk.co.iceconchy.aerowarptics.util.AWLang;
  * block's provider where the other side is, lays a track there, and binds the two. A gate's pane and the
  * {@link uk.co.iceconchy.aerowarptics.gate.RiftSocketBlock socket} that stands in for it while the gate is shut
  * are both registered here, and their "other side" is the west end of a fresh corridor in the
- * {@link RailCorridor}. The far end of the corridor is laid by {@link RailWorks}, out of whichever gate this one is
- * routed to - that is the part a player chooses at the dial.
+ * {@link RailCorridor}. That makes the track a railhead ({@link RailLane}): the gate's way in and its way out. Its
+ * corridor's east end is linked to another railhead's track only when a train's schedule needs it
+ * ({@link RailRouting}), or to the gate's Set Route while nothing else wants it.
  *
  * <h2>Refusals</h2>
  * Create takes a refused track up and drops it, then says "Target portal not generated yet" to the nearest
@@ -104,9 +105,6 @@ public final class RiftPortalTracks {
         if (gate == null || !gate.isFormed()) {
             return refuse(level, track, GateFailure.NOT_FORMED, record.displayName() + "'s controller is not loaded");
         }
-        if (gate.destination() == null) {
-            return refuse(level, track, GateFailure.RAIL_NO_ROUTE, record.displayName() + " has no route");
-        }
         int owned = lanes.ownedBy(record.id()).size();
         if (owned >= AWConfig.RAIL_MAX_LANES.get()) {
             return refuse(level, track, GateFailure.RAIL_TOO_MANY_LANES, record.displayName() + " already has "
@@ -122,11 +120,10 @@ public final class RiftPortalTracks {
                 AllConfigs.server().trains.maxAssemblyLength.get());
         RailWorks.layCorridor(corridor, slot, length, material);
         RailLane lane = RailLane.laid(record.id(), level.dimension(), track, cell, inward, slot, length,
-                BuiltInRegistries.BLOCK.getKey(material), gate.destination());
+                BuiltInRegistries.BLOCK.getKey(material));
         lanes.put(lane);
-        Trace.log(Trace.RAIL, "lane {} laid into {} at {} heading {} (corridor {}, {} blocks), routed to {}",
-                lane.id(), record.displayName(), Trace.pos(track), inward, slot, length, gate.destination());
-        RailWorks.layFar(server, lane);
+        Trace.log(Trace.RAIL, "railhead {} laid into {} at {} heading {} (corridor {}, {} blocks)",
+                lane.id(), record.displayName(), Trace.pos(track), inward, slot, length);
         gate.laneCellsChanged();
         RailWorks.joinSoon(RailWorks.westTrack(slot));
         // Create lays and binds the near pair itself once this returns, which tears the graph down as surely as
@@ -151,9 +148,6 @@ public final class RiftPortalTracks {
         }
         Trace.log(Trace.RAIL, "lane {}'s {} track at {} laid again, and bound back into corridor {}", lane.id(),
                 nearEnd ? "near" : "far", Trace.pos(track), lane.slot());
-        if (!nearEnd && lane.state() != RailLaneState.READY && lane.farDimension() != null) {
-            RailLaneRegistry.get(level.getServer()).put(lane.withState(RailLaneState.READY));
-        }
         RailWorks.joinSoon(end);
         RailPoints.disturbed();
         return new PortalTrackProvider.Exit(corridor,
@@ -201,6 +195,13 @@ public final class RiftPortalTracks {
             case ZO -> normal == Direction.Axis.Z;
             default -> false;
         };
+    }
+
+    /** Whether a track is in a portal shape with its block entity, bound or not. */
+    public static boolean isPortalTrack(ServerLevel level, BlockPos pos) {
+        BlockState state = level.getBlockState(pos);
+        return state.getBlock() instanceof TrackBlock && state.getValue(TrackBlock.SHAPE).isPortal()
+                && level.getBlockEntity(pos) instanceof TrackBlockEntity;
     }
 
     /** Whether a track is a lane's: in its portal shape and bound somewhere. */

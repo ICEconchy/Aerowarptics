@@ -422,6 +422,232 @@ class GuidebookTest {
         assertTrue(problems.isEmpty(), String.join("\n", problems));
     }
 
+    /** A drawing surface that remembers only a running hash of what it was asked to draw. */
+    private static final class Fingerprint implements uk.co.iceconchy.aerowarptics.client.screen.AWDraw {
+
+        private long hash = 17L;
+
+        @Override
+        public void fill(int x0, int y0, int x1, int y1, int argb) {
+            hash = hash * 31L + x0;
+            hash = hash * 31L + y0;
+            hash = hash * 31L + x1;
+            hash = hash * 31L + y1;
+            hash = hash * 31L + argb;
+        }
+    }
+
+    /**
+     * Every picture moves.
+     *
+     * <p>The book's argument for its pictures is that they show the part of a machine that happens over
+     * time. A drawing whose clock stopped mattering - a cycle multiplied by zero, a phase that never
+     * leaves its first branch - still draws and still fits its box, so nothing else here would notice.
+     */
+    @Test
+    void everyDiagramMoves() {
+        Rect page = AWLayouts.book().left();
+        int left = page.x() + AWLayouts.BOOK_MARGIN;
+        int top = page.y() + AWLayouts.BOOK_HEADING;
+        int width = page.width() - AWLayouts.BOOK_MARGIN * 2;
+        List<String> still = new ArrayList<>();
+        for (GuideDiagram diagram : GuideDiagram.values()) {
+            if (diagram == GuideDiagram.NONE) {
+                continue;
+            }
+            Set<Long> frames = new HashSet<>();
+            for (float ticks = 0.0F; ticks < 700.0F; ticks += 7.0F) {
+                Fingerprint print = new Fingerprint();
+                uk.co.iceconchy.aerowarptics.client.screen.GuideDiagrams
+                        .draw(print, diagram, left, top, width, diagram.height(), ticks);
+                frames.add(print.hash);
+            }
+            if (frames.size() < 3) {
+                still.add(diagram + " (" + frames.size() + " distinct frames)");
+            }
+        }
+        assertTrue(still.isEmpty(), "pictures that do not move: " + still);
+    }
+
+    /**
+     * Writes every picture out as an image, when asked.
+     *
+     * <p>Nothing here can say a sketch looks right - only that it fits and moves. Run with
+     * {@code GUIDE_SHEETS} set to a folder (and {@code --rerun}, since an environment variable does not
+     * make Gradle run a test again) and every diagram is drawn onto parchment at four moments of its
+     * cycle, four times up, one sheet a diagram, to look at without starting the game.
+     */
+    @Test
+    void writesContactSheetsWhenAsked() throws IOException {
+        String folder = System.getenv("GUIDE_SHEETS");
+        if (folder == null || folder.isBlank()) {
+            return;
+        }
+        Path out = Path.of(folder);
+        Files.createDirectories(out);
+        int scale = 4;
+        int width = AWLayouts.book().left().width() - AWLayouts.BOOK_MARGIN * 2;
+        int[] moments = {0, 60, 130, 210};
+        for (GuideDiagram diagram : GuideDiagram.values()) {
+            if (diagram == GuideDiagram.NONE) {
+                continue;
+            }
+            int height = diagram.height();
+            int sheetWidth = (width + 4) * moments.length;
+            int[] pixels = new int[sheetWidth * height];
+            java.util.Arrays.fill(pixels, 0xFF_E9_DC_B8);
+            for (int index = 0; index < moments.length; index++) {
+                int offset = index * (width + 4);
+                uk.co.iceconchy.aerowarptics.client.screen.AWDraw canvas = (x0, y0, x1, y1, argb) -> {
+                    for (int y = Math.max(0, y0); y < Math.min(height, y1); y++) {
+                        for (int x = Math.max(0, x0); x < Math.min(width, x1); x++) {
+                            int at = y * sheetWidth + offset + x;
+                            pixels[at] = over(pixels[at], argb);
+                        }
+                    }
+                };
+                uk.co.iceconchy.aerowarptics.client.screen.GuideDiagrams
+                        .draw(canvas, diagram, 0, 0, width, height, moments[index]);
+                for (int y = 0; y < height; y++) {
+                    for (int x = width; x < width + 4 && offset + x < sheetWidth; x++) {
+                        pixels[y * sheetWidth + offset + x] = 0xFF_A3_8F_66;
+                    }
+                }
+            }
+            java.awt.image.BufferedImage image = new java.awt.image.BufferedImage(
+                    sheetWidth * scale, height * scale, java.awt.image.BufferedImage.TYPE_INT_RGB);
+            for (int y = 0; y < height * scale; y++) {
+                for (int x = 0; x < sheetWidth * scale; x++) {
+                    image.setRGB(x, y, pixels[(y / scale) * sheetWidth + x / scale]);
+                }
+            }
+            javax.imageio.ImageIO.write(image, "png",
+                    out.resolve(diagram.name().toLowerCase(java.util.Locale.ROOT) + ".png").toFile());
+        }
+    }
+
+    /** One colour laid over another, the way the GUI blends a translucent fill onto what is under it. */
+    private static int over(int below, int above) {
+        float alpha = ((above >>> 24) & 0xFF) / 255.0F;
+        int r = Math.round(((above >> 16) & 0xFF) * alpha + ((below >> 16) & 0xFF) * (1.0F - alpha));
+        int g = Math.round(((above >> 8) & 0xFF) * alpha + ((below >> 8) & 0xFF) * (1.0F - alpha));
+        int b = Math.round((above & 0xFF) * alpha + (below & 0xFF) * (1.0F - alpha));
+        return 0xFF_00_00_00 | (r << 16) | (g << 8) | b;
+    }
+
+    // ---------------------------------------------------------------- the coverage
+
+    /**
+     * Blocks and items a reader never needs the book for: the pieces a multiblock places itself, what
+     * a gate or a rail lane puts in its own opening, the creative drive, a crafting intermediate that
+     * only exists on a belt, the handbook itself, and the essence's fluid block (which the book covers
+     * by name anyway, as Rift Essence).
+     */
+    private static final Set<String> NOT_IN_THE_BOOK = Set.of(
+            "block.aerowarptics.collapse_cradle_base", "block.aerowarptics.collapse_cradle_part",
+            "block.aerowarptics.rift_plotter_base", "block.aerowarptics.rift_plotter_part",
+            "block.aerowarptics.rift_ward_base", "block.aerowarptics.rift_ward_part",
+            "block.aerowarptics.rift_wellhead_part", "block.aerowarptics.rift_portal",
+            "block.aerowarptics.rift_socket", "block.aerowarptics.rift_wound",
+            "block.aerowarptics.corridor_mouth", "block.aerowarptics.rift_drive_creative",
+            "block.aerowarptics.rift_essence",
+            "item.aerowarptics.handbook", "item.aerowarptics.incomplete_rift_core");
+
+    /**
+     * Every block and item the player can hold is named somewhere in the book, as the game names it.
+     *
+     * <p>The book is the walkthrough, and it is written in a diarist's voice - which is exactly how a
+     * thing ends up called "the bollard" on the one page that explains it, and a reader searching JEI
+     * for it finds nothing. A new block with no page at all is the same failure, later.
+     */
+    @Test
+    void everyBlockAndItemIsInTheBook() {
+        JsonObject lang = lang();
+        StringBuilder book = new StringBuilder();
+        for (GuideBook.Page page : GuideBook.pages()) {
+            for (GuideBook.Entry entry : page.entries()) {
+                String value = entry.ink() == GuideBook.Ink.CONTENTS ? null : text(lang, entry.key());
+                if (value != null) {
+                    book.append(value).append('\n');
+                }
+            }
+        }
+        String all = book.toString().toLowerCase(java.util.Locale.ROOT);
+        List<String> names = new ArrayList<>();
+        for (Map.Entry<String, com.google.gson.JsonElement> line : lang.entrySet()) {
+            if (line.getKey().matches("(block|item)\\.aerowarptics\\.[a-z0-9_]+")) {
+                names.add(line.getValue().getAsString().toLowerCase(java.util.Locale.ROOT));
+            }
+        }
+        List<String> missing = new ArrayList<>();
+        for (Map.Entry<String, com.google.gson.JsonElement> line : lang.entrySet()) {
+            String key = line.getKey();
+            boolean named = key.matches("(block|item)\\.aerowarptics\\.[a-z0-9_]+");
+            if (!named || NOT_IN_THE_BOOK.contains(key)) {
+                continue;
+            }
+            String name = line.getValue().getAsString();
+            // A whole name, not part of a longer one: "Rift Drive Mk I" must not be satisfied by a
+            // mention of the Mk II, nor "Stormglass" by "Unset Stormglass" alone.
+            java.util.regex.Pattern whole = java.util.regex.Pattern.compile("(?<![a-z0-9])"
+                    + java.util.regex.Pattern.quote(name.toLowerCase(java.util.Locale.ROOT)) + "(?![a-z0-9])");
+            boolean found = false;
+            java.util.regex.Matcher matcher = whole.matcher(all);
+            while (matcher.find() && !found) {
+                found = !insideLongerName(all, matcher.start(), matcher.end(), name, names);
+            }
+            if (!found) {
+                missing.add(name + " (" + key + ")");
+            }
+        }
+        assertTrue(missing.isEmpty(), "never named in the handbook:\n  " + String.join("\n  ", missing));
+    }
+
+    /** Whether the text at [start, end) is only part of a longer name written there, such as "Unset Stormglass". */
+    private static boolean insideLongerName(String text, int start, int end, String name, List<String> names) {
+        String self = name.toLowerCase(java.util.Locale.ROOT);
+        for (String other : names) {
+            if (other.length() <= self.length() || !other.contains(self)) {
+                continue;
+            }
+            for (int at = text.indexOf(other); at >= 0; at = text.indexOf(other, at + 1)) {
+                if (at <= start && at + other.length() >= end) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Every handbook line in the language file is one the book still uses.
+     *
+     * <p>A page renamed or rewritten leaves its old lines behind, and a translator working down the
+     * file then translates a page nobody can ever turn to.
+     */
+    @Test
+    void noGuideLineIsLeftOver() {
+        Set<String> used = new HashSet<>();
+        for (GuideBook.Chapter chapter : GuideBook.chapters()) {
+            used.add("aerowarptics." + chapter.titleKey());
+            for (GuideBook.Page page : chapter.pages()) {
+                used.add("aerowarptics." + page.titleKey());
+                page.entries().stream()
+                        .filter(entry -> entry.ink() != GuideBook.Ink.CONTENTS)
+                        .forEach(entry -> used.add("aerowarptics." + entry.key()));
+            }
+        }
+        List<String> stale = new ArrayList<>();
+        for (String key : lang().keySet()) {
+            if (key.startsWith("aerowarptics.guide.page.") || key.startsWith("aerowarptics.guide.chapter.")) {
+                if (!used.contains(key)) {
+                    stale.add(key);
+                }
+            }
+        }
+        assertTrue(stale.isEmpty(), "handbook lines no page uses:\n  " + String.join("\n  ", stale));
+    }
+
     /** A drawing nothing shows is a drawing nobody maintains. */
     @Test
     void everyDiagramIsOnAPage() {

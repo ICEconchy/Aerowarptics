@@ -13,15 +13,16 @@ import java.util.List;
  * they see a screenshot of it.
  *
  * <h2>The window model</h2>
- * Catnip's {@code BoxElement} is placed at the window's top-left with bounds of {@code width - 8},
- * and draws its border outside that. So the usable interior of a window {@code width} across is
- * {@code width - 8} pixels starting at the window origin, and {@link #PADDING} is inset from there.
+ * The window sprite ({@code AWScreenStyle.window}) is drawn four pixels up and left of the window's
+ * origin, {@code width} across - the pixels Catnip's {@code BoxElement} covered when the screens were
+ * drawn with it, kept so no layout had to move. So the usable interior of a window {@code width} across
+ * is {@code width - 8} pixels starting at the window origin, and {@link #PADDING} is inset from there.
  * Everything in this class is relative to the window origin, which is what {@code guiLeft}/{@code
  * guiTop} hold at render time.
  */
 public final class AWLayout {
 
-    /** Border allowance Catnip's box takes out of the declared window size. */
+    /** Border allowance the window's rim takes out of the declared window size, half each side. */
     public static final int FRAME = 8;
 
     /** Breathing room between the frame and any content. */
@@ -126,6 +127,17 @@ public final class AWLayout {
             return 0;
         }
         return Math.max(0, Math.min(centred, screenSize - windowSize));
+    }
+
+    /**
+     * {@link #anchor} for a machine window, whose sprite is drawn four pixels up and left of its origin.
+     *
+     * <p>It is the drawn window that has to be centred and kept on screen, not the origin: anchored as a
+     * bare origin, every machine window sat four pixels high and left, and one as tall as the screen lost
+     * its top rim off the edge while four empty pixels sat under its bottom one.
+     */
+    public static int anchorWindow(int screenSize, int windowSize, int centred) {
+        return anchor(screenSize, windowSize, centred) + FRAME / 2;
     }
 
     /**

@@ -69,9 +69,6 @@ final class NetworkFilterStrip {
 
     /** A three-pixel arrowhead. Drawn rather than written, for the reason {@link AWScreenStyle#chevron} is. */
     private static void arrow(GuiGraphics graphics, int x, int y, boolean right, int colour) {
-        for (int column = 0; column < 3; column++) {
-            int inset = right ? column : 2 - column;
-            graphics.fill(x + column, y + inset, x + column + 1, y + 5 - inset, colour);
-        }
+        AWScreenStyle.arrow(graphics, x, y, right, colour);
     }
 }

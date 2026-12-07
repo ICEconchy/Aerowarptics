@@ -1,0 +1,64 @@
+{
+  "variants": {
+    "facing=north,open=false,pressed=false": {
+      "model": "aerowarptics:block/emergency_button"
+    },
+    "facing=north,open=false,pressed=true": {
+      "model": "aerowarptics:block/emergency_button_pressed"
+    },
+    "facing=north,open=true,pressed=false": {
+      "model": "aerowarptics:block/emergency_button"
+    },
+    "facing=north,open=true,pressed=true": {
+      "model": "aerowarptics:block/emergency_button_pressed"
+    },
+    "facing=east,open=false,pressed=false": {
+      "model": "aerowarptics:block/emergency_button",
+      "y": 90
+    },
+    "facing=east,open=false,pressed=true": {
+      "model": "aerowarptics:block/emergency_button_pressed",
+      "y": 90
+    },
+    "facing=east,open=true,pressed=false": {
+      "model": "aerowarptics:block/emergency_button",
+      "y": 90
+    },
+    "facing=east,open=true,pressed=true": {
+      "model": "aerowarptics:block/emergency_button_pressed",
+      "y": 90
+    },
+    "facing=south,open=false,pressed=false": {
+      "model": "aerowarptics:block/emergency_button",
+      "y": 180
+    },
+    "facing=south,open=false,pressed=true": {
+      "model": "aerowarptics:block/emergency_button_pressed",
+      "y": 180
+    },
+    "facing=south,open=true,pressed=false": {
+      "model": "aerowarptics:block/emergency_button",
+      "y": 180
+    },
+    "facing=south,open=true,pressed=true": {
+      "model": "aerowarptics:block/emergency_button_pressed",
+      "y": 180
+    },
+    "facing=west,open=false,pressed=false": {
+      "model": "aerowarptics:block/emergency_button",
+      "y": 270
+    },
+    "facing=west,open=false,pressed=true": {
+      "model": "aerowarptics:block/emergency_button_pressed",
+      "y": 270
+    },
+    "facing=west,open=true,pressed=false": {
+      "model": "aerowarptics:block/emergency_button",
+      "y": 270
+    },
+    "facing=west,open=true,pressed=true": {
+      "model": "aerowarptics:block/emergency_button_pressed",
+      "y": 270
+    }
+  }
+}

@@ -133,6 +133,11 @@ already engaged. Across two routes it is not free: a train running one route wou
 route's gate for nothing, at 430 mB a time. 112 keeps every point of either approach outside
 `preDialDistance` (96) of the other route's stub. Close that gap and you reproduce the cross-talk.
 
+**Laid for the old model (2026-11-19).** Rail gates no longer lay a far end: a train comes out of a gate on track
+run into *that* gate, and gates are linked when a schedule needs them. This yard still assumes far stubs, so a gate
+with no lanes in (the HUB) cannot be reached by train until track is run into it. It needs reworking to the new
+model; until then the notes below describe what it was built for.
+
 **The ground left empty.** A lane's far end is the mod's to lay: a stub out of the far gate's
 matching column, then `apronLength` (2) blocks of apron. The column mapping between two gates of
 the same width and the same orientation is the identity, so A's lanes come out of the HUB at

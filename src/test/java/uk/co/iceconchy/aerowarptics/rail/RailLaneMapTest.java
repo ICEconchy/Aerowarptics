@@ -90,102 +90,6 @@ class RailLaneMapTest {
         assertEquals(new BlockPos(1, 65, 0), lane.cell());
     }
 
-    // ------------------------------------------------------------------ far
-
-    @Test
-    void twoGatesTheSameWayRoundComeOutTheSameWayRound() {
-        RiftGateShape from = acrossX(0, 64, 0, 5, 5);
-        RiftGateShape to = acrossX(100, 70, 50, 5, 5);
-        RailLaneMap.Far far = RailLaneMap.far(from, near(from, new BlockPos(1, 64, -1), Direction.SOUTH), to, 2);
-        assertNotNull(far);
-        assertEquals(new BlockPos(101, 70, 50), far.cell());
-        assertEquals(Direction.SOUTH, far.heading());
-        assertEquals(new BlockPos(101, 70, 51), far.stub());
-        assertEquals(List.of(new BlockPos(101, 70, 52), new BlockPos(101, 70, 53)), far.apron());
-    }
-
-    @Test
-    void aTrainComesOutOfTheSideItWasHeadingFor() {
-        RiftGateShape from = acrossX(0, 64, 0, 5, 5);
-        RiftGateShape to = acrossX(100, 70, 50, 5, 5);
-        RailLaneMap.Far far = RailLaneMap.far(from, near(from, new BlockPos(2, 64, 1), Direction.NORTH), to, 0);
-        assertNotNull(far);
-        assertEquals(Direction.NORTH, far.heading());
-        assertEquals(new BlockPos(102, 70, 49), far.stub());
-        assertTrue(far.apron().isEmpty());
-    }
-
-    @Test
-    void aGateAtRightAnglesTurnsTheTrackAQuarter() {
-        RiftGateShape from = acrossX(0, 64, 0, 5, 5);
-        RiftGateShape to = acrossZ(100, 70, 50, 5, 5);
-        RailLaneMap.Far far = RailLaneMap.far(from, near(from, new BlockPos(2, 64, -1), Direction.SOUTH), to, 1);
-        assertNotNull(far);
-        assertEquals(Direction.EAST, far.heading(), "heading south through a gate across X is east out of one across Z");
-        assertEquals(far.cell().east(), far.stub());
-        assertEquals(new BlockPos(100, 70, 52), far.cell(), "the middle column maps to the middle column");
-    }
-
-    /**
-     * The handedness, held as a round trip: a train backing out of the far stub through the far gate must arrive
-     * at the column it went in by. Every column, both ways, parallel and at right angles.
-     */
-    @Test
-    void goingBackLandsWhereItWentIn() {
-        RiftGateShape from = acrossX(0, 64, 0, 5, 3);
-        for (RiftGateShape to : List.of(acrossX(100, 70, 50, 5, 4), acrossZ(-40, 30, 20, 5, 3))) {
-            for (Direction inward : List.of(Direction.SOUTH, Direction.NORTH)) {
-                for (int across = 0; across < 5; across++) {
-                    BlockPos track = new BlockPos(across, 64, 0).relative(inward.getOpposite());
-                    RailLaneMap.Near going = near(from, track, inward);
-                    RailLaneMap.Far there = RailLaneMap.far(from, going, to, 0);
-                    assertNotNull(there);
-                    RailLaneMap.Near coming = near(to, there.stub(), there.heading().getOpposite());
-                    RailLaneMap.Far back = RailLaneMap.far(to, coming, from, 0);
-                    assertNotNull(back);
-                    assertEquals(going.cell(), back.cell(), "column " + across + " heading " + inward + " into " + to);
-                    assertEquals(inward.getOpposite(), back.heading());
-                    assertEquals(track, back.stub(), "the way back comes out onto the track it went in by");
-                }
-            }
-        }
-    }
-
-    @Test
-    void aNarrowGateSpreadsItsLanesAcrossAWideOne() {
-        RiftGateShape from = acrossX(0, 64, 0, 3, 3);
-        RiftGateShape to = acrossX(100, 64, 0, 5, 3);
-        int[] expected = {100, 102, 104};
-        for (int across = 0; across < 3; across++) {
-            RailLaneMap.Far far = RailLaneMap.far(from,
-                    near(from, new BlockPos(across, 64, -1), Direction.SOUTH), to, 0);
-            assertNotNull(far);
-            assertEquals(expected[across], far.cell().getX(), "column " + across);
-        }
-    }
-
-    @Test
-    void aColumnWithNoOpeningGivesWayToTheNearestThatHasOne() {
-        BitSet open = new BitSet();
-        // 3 wide, 2 high; column 0 is solid frame all the way up
-        for (int up = 0; up < 2; up++) {
-            open.set(up * 3 + 1);
-            open.set(up * 3 + 2);
-        }
-        RiftGateShape to = new RiftGateShape(Direction.Axis.X, 100, 64, 0, 102, 65, 0, open);
-        RiftGateShape from = acrossX(0, 64, 0, 3, 2);
-        RailLaneMap.Far far = RailLaneMap.far(from, near(from, new BlockPos(0, 64, -1), Direction.SOUTH), to, 0);
-        assertNotNull(far);
-        assertEquals(new BlockPos(101, 64, 0), far.cell());
-    }
-
-    @Test
-    void anOpeningWithNoCellsHasNoFarEnd() {
-        RiftGateShape to = new RiftGateShape(Direction.Axis.X, 100, 64, 0, 102, 65, 0, new BitSet());
-        RiftGateShape from = acrossX(0, 64, 0, 3, 2);
-        assertNull(RailLaneMap.far(from, near(from, new BlockPos(0, 64, -1), Direction.SOUTH), to, 0));
-    }
-
     @Test
     void aCellIsNamedTheSameWayItIsRead() {
         for (RiftGateShape shape : List.of(acrossX(5, 64, -3, 4, 3), acrossZ(5, 64, -3, 4, 3))) {
@@ -196,4 +100,5 @@ class RailLaneMapTest {
             }
         }
     }
+
 }

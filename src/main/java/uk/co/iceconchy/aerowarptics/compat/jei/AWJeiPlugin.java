@@ -126,6 +126,8 @@ public class AWJeiPlugin implements IModPlugin {
         info(registration, AWItems.COOLING_VENT.get(), "cooling_vent");
         info(registration, AWItems.RIFT_BOND.get(), "rift_bond");
         info(registration, AWItems.BERTH.get(), "berth");
+        info(registration, AWItems.EMERGENCY_BUTTON.get(), "emergency_button");
+        info(registration, AWItems.PEDESTAL_BUTTON.get(), "pedestal_button");
         info(registration, AWItems.SPATIAL_WAVE_DETECTOR.get(), "spatial_wave_detector");
         info(registration, AWItems.RIFT_GATE.get(), "rift_gate");
         info(registration, AWItems.RIFT_GATE_FRAME.get(), "rift_gate_frame");

@@ -1093,6 +1093,42 @@ public final class Airship {
         return found;
     }
 
+    /**
+     * The players aboard the whole vessel: {@link #crew()} asked of the hull and of every one of its
+     * {@link #parts()}, each player once.
+     *
+     * <p>What a warp's crew is. A warp moves every part, and {@link #relocate} carries each part's riders
+     * across with it - but everything that keeps a crew aboard <em>before</em> the jump, books their seats
+     * and fetches anyone who comes adrift, and everything that tells them what is happening, used to ask
+     * the hull alone. Somebody standing on a Rift Bond section or a docked ship had no seat booked, so the
+     * first tick Sable lost them at warp speed they were left where the fold began, with nothing looking
+     * for them.
+     */
+    public List<ServerPlayer> vesselCrew() {
+        return crewOf(vessel());
+    }
+
+    /** {@link #vesselCrew()} for a vessel already worked out this tick, so the chain is not walked again. */
+    public static List<ServerPlayer> crewOf(List<Airship> vessel) {
+        List<List<ServerPlayer>> each = new ArrayList<>(vessel.size());
+        for (Airship member : vessel) {
+            each.add(member.crew());
+        }
+        return Aboard.once(each);
+    }
+
+    /**
+     * Every entity carried by any sub-level of the vessel - {@link #passengers()} asked of each, each entity
+     * once.
+     */
+    public static List<Entity> passengersOf(List<Airship> vessel) {
+        List<List<Entity>> each = new ArrayList<>(vessel.size());
+        for (Airship member : vessel) {
+            each.add(member.passengers());
+        }
+        return Aboard.once(each);
+    }
+
     /** True when the given entity is currently carried by this airship. */
     public boolean isAboard(Entity entity) {
         return Sable.HELPER.getTrackingOrVehicleSubLevel(entity) == subLevel;

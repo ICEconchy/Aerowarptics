@@ -1,5 +1,6 @@
 package uk.co.iceconchy.aerowarptics.client.fx;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.material.FogType;
@@ -7,6 +8,7 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.joml.Matrix4f;
+import org.joml.Matrix4fStack;
 
 /**
  * Where a Rift Storm hangs the things it draws at infinity: the aurora, the tears, the vortex and the streaks.
@@ -26,13 +28,38 @@ final class SkyFrame {
     }
 
     /**
-     * The camera's rotation alone - the same one vanilla draws the sky dome with - which is what keeps these
-     * at infinity rather than at a place. The sky stage has not put it on the model-view stack yet, so it is
-     * applied here; by the weather stage the stack carries it, and applying it again would turn them twice.
+     * Draws {@code draw} with the GPU's model-view set to the view's turn alone - never its position - which is what
+     * keeps these at infinity rather than at a place, exactly as vanilla draws the sky dome. Their vertices are then
+     * written in the sky's own frame, untouched by any matrix ({@link #view}).
+     *
+     * <p>The turn is the event's model-view, the matrix the level renderer was handed, with its translation dropped:
+     * the camera's rotation, and under a shader pack also the walking bob, which Iris moves out of the projection and
+     * into this matrix ({@code MixinModelViewBobbing}). The camera's bare rotation was used for a day and the storm
+     * stopped swaying with the world under a pack (2026-11-17). What is never trusted is where a stage keeps the turn
+     * on the stack or in the pose: that changes with what is installed, and each guess failed once in game - turned
+     * twice at the sky stage inside an Iris frame (2026-11-06), and glued to the view under Distant Horizons with no
+     * pack when the turn was baked into the vertices (2026-11-17). Setting the stack outright and keeping the
+     * vertices plain is the same on every path.
+     */
+    static void turned(RenderLevelStageEvent event, Runnable draw) {
+        Matrix4fStack stack = RenderSystem.getModelViewStack();
+        stack.pushMatrix();
+        stack.set(event.getModelViewMatrix()).setTranslation(0.0F, 0.0F, 0.0F);
+        RenderSystem.applyModelViewMatrix();
+        try {
+            draw.run();
+        } finally {
+            stack.popMatrix();
+            RenderSystem.applyModelViewMatrix();
+        }
+    }
+
+    /**
+     * The matrix their vertices are written with: none, since {@link #turned} has the turn on the stack. Kept as a
+     * method so the four effects read the same way and a future frame has one place to change.
      */
     static Matrix4f view(RenderLevelStageEvent event) {
-        return event.getStage() == RenderLevelStageEvent.Stage.AFTER_SKY
-                ? new Matrix4f(event.getModelViewMatrix()) : new Matrix4f();
+        return new Matrix4f();
     }
 
     /** How far out something hangs that takes this share of the distance to the far plane. */

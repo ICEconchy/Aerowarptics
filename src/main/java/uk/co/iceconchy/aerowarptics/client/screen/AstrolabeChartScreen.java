@@ -502,20 +502,14 @@ public class AstrolabeChartScreen extends AWWindowScreen {
         boolean on = available && shownHold();
 
         if (available && overHold(mouseX, mouseY)) {
-            graphics.fill(left - 2, top - 2, guiLeft + toggle.right(), top + 10, 0x22_FF_FF_FF);
+            AWScreenStyle.row(graphics, left - 2, top - 2, guiLeft + toggle.right(), top + 10, 0x22_FF_FF_FF);
         }
 
         int colour = !available ? AWAnim.fade(AWScreenStyle.LABEL, 0.5F)
                 : !on ? AWScreenStyle.LABEL
                 : courseLeavesDimension() ? AWScreenStyle.WARN
                 : AWScreenStyle.OK;
-        graphics.fill(left, top, left + 7, top + 1, colour);
-        graphics.fill(left, top + 6, left + 7, top + 7, colour);
-        graphics.fill(left, top + 1, left + 1, top + 6, colour);
-        graphics.fill(left + 6, top + 1, left + 7, top + 6, colour);
-        if (on) {
-            graphics.fill(left + 2, top + 2, left + 5, top + 5, colour);
-        }
+        AWScreenStyle.check(graphics, left, top, on, colour);
 
         String label = AWLang.translate("gui.astrolabe.hold_altitude").string();
         graphics.drawString(font, AWScreenStyle.trim(font, label, toggle.width() - 11), left + 11, top,
@@ -563,7 +557,7 @@ public class AstrolabeChartScreen extends AWWindowScreen {
         float markerRow = marker.get(partialTicks);
         if (markerRow >= -0.5F && markerRow <= VISIBLE_ROWS - 0.5F) {
             int y = top + Math.round(markerRow * AWLayout.ROW);
-            graphics.fill(left - AWLayout.INSET, y, left + list.width() - AWLayout.INSET,
+            AWScreenStyle.row(graphics, left - AWLayout.INSET, y, left + list.width() - AWLayout.INSET,
                     y + AWLayout.ROW, 0x33_49_D9_C4);
             AWScreenStyle.selectionBar(graphics, left - AWLayout.INSET, y, AWLayout.ROW, AWScreenStyle.OK);
         }
@@ -578,7 +572,7 @@ public class AstrolabeChartScreen extends AWWindowScreen {
             int y = top + row * AWLayout.ROW;
 
             if (index == hovered && !quote.anchorId().equals(selected)) {
-                graphics.fill(left - AWLayout.INSET, y, left + list.width() - AWLayout.INSET,
+                AWScreenStyle.row(graphics, left - AWLayout.INSET, y, left + list.width() - AWLayout.INSET,
                         y + AWLayout.ROW, 0x22_FF_FF_FF);
             }
 

@@ -46,6 +46,33 @@ class RailGateLogicTest {
         assertEquals(Admission.HOLD_LANE_BUILDING, RailGateLogic.admit(false, false, false, true, true));
         assertEquals(Admission.HOLD_TOO_LONG, RailGateLogic.admit(false, false, true, false, true));
         assertEquals(Admission.HOLD_GATE_SHUT, RailGateLogic.admit(false, false, true, true, false));
+        assertEquals(Admission.HOLD_EXIT_OCCUPIED, RailGateLogic.admit(false, false, true, true, true, false));
+        assertEquals(Admission.PASS, RailGateLogic.admit(false, false, true, true, true, true));
+        assertEquals(Admission.PASS, RailGateLogic.admit(false, true, true, true, true, false),
+                "a train already let in is let in whole, whatever has come onto the far track since");
+        assertEquals(Admission.ALREADY_CROSSING, RailGateLogic.admit(true, false, true, true, true, false));
+    }
+
+    /**
+     * An occupied far track holds the train before a shut gate does, so the gate is never asked to dial - and paid -
+     * for a passage the train would then have to wait for anyway.
+     */
+    @Test
+    void anOccupiedExitHoldsBeforeTheGateIsAskedToDial() {
+        assertEquals(Admission.HOLD_EXIT_OCCUPIED, RailGateLogic.admit(false, false, true, true, false, false));
+        assertEquals(Admission.HOLD_GATE_SHUT, RailGateLogic.admit(false, false, true, true, false, true));
+    }
+
+    /**
+     * Found in game: a train came out of a gate onto a dead-end line where another stood at the station, and they met
+     * head on. The whole line is one signal block, so the other train holds the gate shut to it.
+     */
+    @Test
+    void aTrainOnTheLineBehindTheGateHoldsItAndOneBehindTheEntrantDoesNot() {
+        assertTrue(RailGateLogic.blocksExit(true, true, true), "on the exit side, in its block");
+        assertTrue(RailGateLogic.blocksExit(true, false, false), "no block to read: the whole side counts");
+        assertFalse(RailGateLogic.blocksExit(true, true, false), "past a signal the player placed");
+        assertFalse(RailGateLogic.blocksExit(false, true, true), "on the entry side, behind the train going in");
     }
 
     @Test

@@ -23,6 +23,8 @@ out vec4 fragColor;
 
 const float TAU = 6.28318530718;
 
+// Dave Hoskins' "Hash without Sine" (hash13), https://www.shadertoy.com/view/4djSRW
+// Copyright (c) 2014 David Hoskins. MIT License; the full notice is in this repository's LICENSE.
 float hash(vec3 p) {
     p = fract(p * 0.1031);
     p += dot(p, p.zyx + 31.32);

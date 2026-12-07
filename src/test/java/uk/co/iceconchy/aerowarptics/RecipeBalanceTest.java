@@ -64,6 +64,8 @@ class RecipeBalanceTest {
             Map.entry("create:brass_casing", 4.0D),
             Map.entry("create:railway_casing", 12.0D),
             Map.entry("create:electron_tube", 4.0D),
+            // Create's own: a brass casing and a redstone torch. The Pedestal Button is one with a button on top.
+            Map.entry("create:redstone_link", 4.5D),
             Map.entry("create:precision_mechanism", 8.0D),
             Map.entry("create:depot", 2.0D),
             Map.entry("create:propeller", 3.0D),
@@ -116,6 +118,8 @@ class RecipeBalanceTest {
             "aerowarptics:drive_extender",
             "aerowarptics:rift_bond",
             "aerowarptics:berth",
+            "aerowarptics:emergency_button",
+            "aerowarptics:pedestal_button",
             "aerowarptics:rift_gate",
             "aerowarptics:rift_gate_frame",
             "aerowarptics:rift_drive_mk_i",

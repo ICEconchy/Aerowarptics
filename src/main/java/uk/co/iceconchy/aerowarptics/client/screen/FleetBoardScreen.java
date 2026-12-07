@@ -174,7 +174,7 @@ public class FleetBoardScreen extends CouplerScreen {
     }
 
     private Button button(Rect rect, Component label, Button.OnPress press) {
-        Button button = Button.builder(label, press)
+        Button button = AWButton.builder(label, press)
                 .bounds(guiLeft + rect.x(), guiTop + rect.y(), rect.width(), rect.height()).build();
         addRenderableWidget(button);
         return button;
@@ -806,8 +806,8 @@ public class FleetBoardScreen extends CouplerScreen {
         int x = guiLeft + fold.x();
         int y = guiTop + fold.y();
         float progress = AWAnim.clamp(held / (float) Math.max(1, AWConfig.FORCE_FOLD_HOLD_TICKS.get()));
-        graphics.fill(x + 1, y + 1, x + 1 + Math.round((fold.width() - 2) * progress), y + fold.height() - 1,
-                0x88_D9_5C_4A);
+        AWScreenStyle.row(graphics, x + 1, y + 1, x + 1 + Math.round((fold.width() - 2) * progress),
+                y + fold.height() - 1, 0x88_D9_5C_4A);
         int behind = 0;
         for (Row row : data.rows()) {
             if (!row.statusValue().ready()) {

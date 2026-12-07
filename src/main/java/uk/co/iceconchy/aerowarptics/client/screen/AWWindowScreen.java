@@ -54,8 +54,17 @@ public abstract class AWWindowScreen extends AbstractSimiScreen {
         // When nothing is scaled these equal the real screen, so the placement below is unchanged.
         int virtualWidth = Math.round(width / fitScale);
         int virtualHeight = Math.round(height / fitScale);
-        guiLeft = AWLayout.anchor(virtualWidth, windowWidth, (virtualWidth - windowWidth) / 2);
-        guiTop = AWLayout.anchor(virtualHeight, windowHeight, (virtualHeight - windowHeight) / 2);
+        guiLeft = AWLayout.anchor(virtualWidth, windowWidth, (virtualWidth - windowWidth) / 2) + windowRim();
+        guiTop = AWLayout.anchor(virtualHeight, windowHeight, (virtualHeight - windowHeight) / 2) + windowRim();
+    }
+
+    /**
+     * How far up and left of the origin this screen's window is drawn: four pixels for a machine window
+     * ({@link AWScreenStyle#window}), so the drawn window is what gets centred. A screen that draws from its
+     * origin itself - the book, the plotter's slab - answers 0.
+     */
+    protected int windowRim() {
+        return AWLayout.FRAME / 2;
     }
 
     /** A real pointer x, in the window coordinates the layout and the widgets are drawn in. */

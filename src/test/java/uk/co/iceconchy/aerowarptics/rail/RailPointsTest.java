@@ -20,6 +20,23 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class RailPointsTest {
 
     @Test
+    void aPointIsInvalidatedInItsOwnDimensionWhenItKnowsOne() {
+        assertEquals("own", RailPoints.dimensionFor("own", "node"));
+    }
+
+    @Test
+    void aSignalWithNoDimensionTakesTheNodesRemovedWithIt() {
+        assertEquals("node", RailPoints.dimensionFor(null, "node"));
+    }
+
+    @Test
+    void withNothingToGoOnTheLevelCreateGaveIsKept() {
+        org.junit.jupiter.api.Assertions.assertNull(RailPoints.dimensionFor(null, null));
+        // a client, a schematic or a ponder scene hands over a level that is not a server's, or no point at all
+        org.junit.jupiter.api.Assertions.assertNull(RailPoints.levelFor(null, null, null));
+    }
+
+    @Test
     void aTrackWellInsideAChunkIsLookedForInThatChunkAlone() {
         assertEquals(Set.of(new ChunkPos(0, 0)), RailPoints.chunksAround(List.of(new BlockPos(8, 64, 8))));
     }

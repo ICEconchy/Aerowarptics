@@ -97,6 +97,16 @@ public class RiftCollarBlock extends HorizontalKineticBlock implements IBE<RiftC
         }
     }
 
+    /**
+     * A block event is how the collar tells everybody near what it just swallowed. A Create kinetic block is not a
+     * {@code BaseEntityBlock}, so nothing hands the event on to the block entity unless this does - and without a
+     * true answer on the server the event is never sent at all.
+     */
+    @Override
+    protected boolean triggerEvent(BlockState state, Level level, BlockPos pos, int id, int param) {
+        return level.getBlockEntity(pos) instanceof RiftCollarBlockEntity collar && collar.triggerEvent(id, param);
+    }
+
     // ------------------------------------------------------------ interaction
 
     /** A crystal in the hand is seated in the collar; anything else is a click on the machine. */

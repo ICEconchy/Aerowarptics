@@ -2,11 +2,16 @@ package uk.co.iceconchy.aerowarptics.rail;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -26,29 +31,53 @@ import java.util.UUID;
  *
  * <p>A corridor is otherwise sealed: no way in but on a train, nothing anybody may build in it, and the
  * {@link CorridorWarden} puts anyone standing in one back where they came from. That is right until a train stops
- * in there, at which point the one person who could drive it out is the one person who cannot get to it. So a gate
- * with track run into it is also a door: right-click its opening and you step into the corridor at that gate's own
- * end, where the train would have gone. Right-click the mouth at either end and you are back exactly where you
- * clicked from, facing the way you were facing.
+ * in there, at which point the one person who could drive it out is the one person who cannot get to it. So an open
+ * gate with track run into it is also a door: right-click the pane in the lane's cell <em>with a wrench</em> and you
+ * step into the corridor at that gate's own end, where the train would have gone.
  *
- * <p>Open or shut makes no difference - a gate whose train has stopped has usually shut itself after the linger,
- * so needing to pay to dial it first would be a toll on cleaning up. The socket that stands in a lane's cell while
- * the gate is shut is a door just as the pane is.
+ * <p>The owner's rules (2026-11-02):
+ * <ul>
+ *   <li>A wrench, in any game mode - anything in {@link #KEYS}, which is Create's wrench and any other mod's tagged
+ *   the same way. An empty hand, or anything else, does nothing to the pane.</li>
+ *   <li>The pane only. A shut gate has no door: its socket has no shape at all, so it shows nothing and catches
+ *   nothing. To get at a train behind a shut gate, dial the gate.</li>
+ *   <li>Each mouth is its own gate's: right-click the mouth at either end and you come out on that end's gate's own
+ *   track, a step out from the opening and facing away from it - at the gate you went in by, or at the other one,
+ *   whichever end you are at. Leaving needs no wrench.</li>
+ * </ul>
  *
  * <p>A visit lasts {@link AWConfig#RAIL_VISIT_TICKS}, counted down on the player's own view, and standing on a
- * train does not spend it: the warden stops counting for anybody riding. Nothing here is saved, so a server that
- * restarts with somebody inside has forgotten where they came in - the warden then puts them at the lane's own
- * railhead instead, which is a step from the gate they walked into.
+ * train does not spend it: the warden stops counting for anybody riding. When it runs out they are put out at the
+ * end they came in by, by the same rule as a mouth. A creative operator, whom the warden leaves alone, gets no clock
+ * at all - they may stay as long as they like, and leave by a mouth. Nothing here is saved, so a server that
+ * restarts with somebody inside has forgotten which end they came in by - the warden then puts them out at the near
+ * end's railhead, as it does anybody a train left behind.
  */
 public final class CorridorDoor {
 
-    /** Where somebody was standing when they stepped in, so the mouth can put them back on the spot. */
-    private record Entry(ResourceKey<Level> dimension, Vec3 where, float yaw, float pitch) {
+    /** What opens the door: a wrench, by the common tag Create's own wrench is in. */
+    public static final TagKey<Item> KEYS =
+            TagKey.create(Registries.ITEM, ResourceLocation.fromNamespaceAndPath("c", "tools/wrench"));
+
+    /** Which corridor somebody went into, and at which end, so a clock that runs out can put them out there. */
+    private record Entry(int slot, boolean nearEnd) {
+    }
+
+    /**
+     * Where one end of a lane puts somebody out of its corridor: its gate's dimension, the track block to stand on,
+     * and the way to face.
+     */
+    record Exit(ResourceKey<Level> dimension, BlockPos stand, Direction facing) {
     }
 
     private static final Map<UUID, Entry> ENTRIES = new HashMap<>();
 
     private CorridorDoor() {
+    }
+
+    /** Whether this is something that opens the door. */
+    public static boolean isKey(ItemStack stack) {
+        return stack.is(KEYS);
     }
 
     /** Whether this player walked in through a gate, and so is a visitor rather than somebody left behind. */
@@ -68,6 +97,36 @@ public final class CorridorDoor {
                 : RailWorks.eastTrack(lane.slot(), lane.length());
     }
 
+    /**
+     * Where an end of the lane puts somebody out: on that end's gate's own track, one block further from the
+     * opening than the track touching it, and facing away - so walking on does not take them straight back in, and
+     * the two ends mirror each other. Pure arithmetic.
+     *
+     * <p>The near end's track runs into the opening along {@code heading}, so out is back the other way. The far
+     * end's stub runs out of its opening along {@code farHeading}, onto the apron, so out is further along it.
+     *
+     * @return {@code null} for the far end of a lane that has none yet
+     */
+    @Nullable
+    static Exit exit(RailLane lane, boolean nearEnd) {
+        if (nearEnd) {
+            Direction away = lane.heading().getOpposite();
+            return new Exit(lane.dimension(), lane.track().relative(away), away);
+        }
+        if (lane.farDimension() == null || lane.farStub() == null || lane.farHeading() == null) {
+            return null;
+        }
+        return new Exit(lane.farDimension(), lane.farStub().relative(lane.farHeading()), lane.farHeading());
+    }
+
+    /**
+     * Whether a mouth at this x is the near end's - the west one, where a train goes in - rather than the far
+     * end's. Pure arithmetic: whichever end it is nearer.
+     */
+    static boolean nearMouth(int mouthX, int length) {
+        return Math.abs(mouthX - CorridorSlots.westMouth()) <= Math.abs(mouthX - CorridorSlots.eastMouth(length));
+    }
+
     /** How long a visit lasts, in ticks. A player who was left behind by a train gets the short grace instead. */
     public static int visitTicks() {
         return AWConfig.RAIL_VISIT_TICKS.get();
@@ -78,10 +137,10 @@ public final class CorridorDoor {
     }
 
     /**
-     * Forgets the way back for anybody who is out of the corridor already.
+     * Forgets which end anybody came in by, once they are out of the corridor already.
      *
-     * <p>Only for players who are online and somewhere else: one who logged out inside keeps their way back, so
-     * that logging in again still puts them where they started rather than at the railhead.
+     * <p>Only for players who are online and somewhere else: one who logged out inside keeps it, so that a clock
+     * running out after they log in again still puts them out at the end they came in by.
      */
     static void prune(MinecraftServer server, ServerLevel corridor) {
         ENTRIES.keySet().removeIf(id -> {
@@ -95,7 +154,7 @@ public final class CorridorDoor {
     }
 
     /**
-     * Steps into the corridor through a gate's opening.
+     * Steps into the corridor through a gate's opening. The caller has already checked for a wrench.
      *
      * @param cell the cell of the opening that was clicked, which must be one a lane runs through
      */
@@ -118,54 +177,74 @@ public final class CorridorDoor {
         float yaw = GateTraversal.yawOfDirection(Vec3.atLowerCornerOf(along.getNormal()));
 
         RailWorks.holdCorridor(corridor, lane.slot(), lane.length());
-        ENTRIES.put(player.getUUID(), new Entry(level.dimension(), player.position(), player.getYRot(),
-                player.getXRot()));
+        ENTRIES.put(player.getUUID(), new Entry(lane.slot(), end.nearEnd()));
         player.teleportTo(corridor, stand.x, stand.y, stand.z, yaw, 0.0F);
         player.fallDistance = 0.0F;
-        AWNetwork.sendTo(player, ClientboundCorridorVisitPacket.left(visitTicks()));
+        // No clock for a creative operator: the warden never puts one out, so a clock would count down to nothing.
+        if (!CorridorWarden.exempt(player)) {
+            AWNetwork.sendTo(player, ClientboundCorridorVisitPacket.left(visitTicks()));
+        }
         Trace.log(Trace.RAIL, "{} stepped into corridor {} at its {} end", Trace.who(player), lane.slot(),
                 end.nearEnd() ? "near" : "far");
         return InteractionResult.SUCCESS;
     }
 
-    /** Steps back out of the corridor by a mouth, to wherever the player came in from. */
+    /**
+     * Steps out of the corridor by a mouth, onto that mouth's own gate's track. Anybody may, wrench or no, visitor
+     * or a rider a train left behind.
+     */
     public static InteractionResult leave(ServerLevel corridor, BlockPos mouth, ServerPlayer player) {
         if (!RailCorridor.isCorridor(corridor)) {
             return InteractionResult.PASS;
         }
-        if (sendBack(corridor.getServer(), player)) {
-            return InteractionResult.SUCCESS;
-        }
-        // Nobody knows where they came in - a restart, or they rode in on a train. The warden's own way out.
         int slot = CorridorSlots.slotAt(mouth.getZ());
-        if (slot < 0) {
+        RailLane lane = slot < 0 ? null : RailLaneRegistry.get(corridor.getServer()).inSlot(slot);
+        if (lane == null) {
             return InteractionResult.PASS;
         }
-        return CorridorWarden.putBackAtRailhead(corridor.getServer(), player, slot)
+        return putOut(corridor.getServer(), player, lane, nearMouth(mouth.getX(), lane.length()),
+                "gate.rail.stepped_back")
                 ? InteractionResult.SUCCESS
                 : InteractionResult.PASS;
     }
 
     /**
-     * Puts a player back where they stepped in, if this is one who stepped in.
+     * Puts a visitor whose clock has run out at the end they came in by, if this is one who stepped in.
      *
-     * @return whether they had a way back recorded, and were sent there
+     * @return whether they were a visitor of a lane still standing, and were put out
      */
     static boolean sendBack(MinecraftServer server, ServerPlayer player) {
-        Entry entry = ENTRIES.remove(player.getUUID());
-        ServerLevel back = entry == null ? null : server.getLevel(entry.dimension());
-        if (entry == null || back == null) {
+        Entry entry = ENTRIES.get(player.getUUID());
+        RailLane lane = entry == null ? null : RailLaneRegistry.get(server).inSlot(entry.slot());
+        return lane != null && putOut(server, player, lane, entry.nearEnd(), "gate.rail.rescued");
+    }
+
+    /**
+     * Puts a player out of the corridor at one end of a lane: off anything they are riding, onto that end's gate's
+     * track, clock taken down, forgotten as a visitor.
+     *
+     * @param message the line said on their view as they arrive
+     * @return whether that end exists to be put out at
+     */
+    static boolean putOut(MinecraftServer server, ServerPlayer player, RailLane lane, boolean nearEnd,
+                          String message) {
+        Exit exit = exit(lane, nearEnd);
+        ServerLevel to = exit == null ? null : server.getLevel(exit.dimension());
+        if (exit == null || to == null) {
             return false;
         }
         if (player.isPassenger()) {
             player.stopRiding();
         }
-        player.teleportTo(back, entry.where().x, entry.where().y, entry.where().z, entry.yaw(), entry.pitch());
+        float yaw = GateTraversal.yawOfDirection(Vec3.atLowerCornerOf(exit.facing().getNormal()));
+        BlockPos stand = exit.stand();
+        player.teleportTo(to, stand.getX() + 0.5D, stand.getY() + 0.1D, stand.getZ() + 0.5D, yaw, 0.0F);
         player.fallDistance = 0.0F;
         AWNetwork.sendTo(player, ClientboundCorridorVisitPacket.gone());
-        player.displayClientMessage(AWLang.translate("gate.rail.stepped_back").component(), true);
-        Trace.log(Trace.RAIL, "{} stepped back out of the corridor to {}", Trace.who(player),
-                entry.dimension().location());
+        player.displayClientMessage(AWLang.translate(message).component(), true);
+        forget(player.getUUID());
+        Trace.log(Trace.RAIL, "{} put out of corridor {} at its {} end, {} in {}", Trace.who(player), lane.slot(),
+                nearEnd ? "near" : "far", Trace.pos(stand), exit.dimension().location());
         return true;
     }
 
@@ -174,8 +253,8 @@ public final class CorridorDoor {
         AWNetwork.sendTo(player, ClientboundCorridorVisitPacket.left(ticksLeft));
     }
 
-    /** Whether a position is a cell a lane runs through, so a click there is a door rather than a doorway. */
-    public static boolean isDoor(@Nullable MinecraftServer server, ResourceKey<Level> dimension, BlockPos cell) {
-        return server != null && RailLaneRegistry.get(server).isLaneCell(dimension, cell);
+    /** Takes the clock off a visitor the corridor will never put out, who has no visit to count down. */
+    static void hideClock(ServerPlayer player) {
+        AWNetwork.sendTo(player, ClientboundCorridorVisitPacket.gone());
     }
 }

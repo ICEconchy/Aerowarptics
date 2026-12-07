@@ -74,16 +74,7 @@ public class RiftPlotterScreen extends AWWindowScreen {
 
     private static final PlotterLayout.Panel LAYOUT = PlotterLayout.panel();
 
-    private static final int STONE = 0xFF_2A2336;
-    private static final int MORTAR = 0xFF_1B1524;
-    private static final int WELL = 0xFF_0E0A14;
-    private static final int PATINA_DARK = 0xFF_27554B;
     private static final int PATINA = 0xFF_43866F;
-    private static final int PATINA_LIGHT = 0xFF_70B698;
-    private static final int BRONZE = 0xFF_7E5C34;
-    private static final int BRONZE_LIGHT = 0xFF_B4884F;
-    private static final int BRASS_DARK = 0xFF_7A6038;
-    private static final int BRASS = 0xFF_B08D57;
     private static final int BRASS_LIGHT = 0xFF_D8B068;
     private static final int TEXT = 0xFF_E6E1D6;
     private static final int LABEL = 0xFF_9A8FB0;
@@ -244,6 +235,12 @@ public class RiftPlotterScreen extends AWWindowScreen {
 
     // ------------------------------------------------------------------ setup
 
+    /** Drawn from its origin, not four pixels outside it as a machine window is. */
+    @Override
+    protected int windowRim() {
+        return 0;
+    }
+
     @Override
     protected void init() {
         if (field) {
@@ -257,9 +254,9 @@ public class RiftPlotterScreen extends AWWindowScreen {
         sidebar = null;
         Rect row = LAYOUT.rows().get(0);
         int half = (row.width() - 6) / 2;
-        xBox = new EditBox(font, guiLeft + row.x() + 10, guiTop + row.y() + 6, half - 10, 12,
+        xBox = new AWEditBox(font, guiLeft + row.x() + 10, guiTop + row.y() + 6, half - 10, 12,
                 AWLang.translate("gui.rift_plotter.x").component());
-        zBox = new EditBox(font, guiLeft + row.x() + half + 16, guiTop + row.y() + 6, half - 10, 12,
+        zBox = new AWEditBox(font, guiLeft + row.x() + half + 16, guiTop + row.y() + 6, half - 10, 12,
                 AWLang.translate("gui.rift_plotter.z").component());
         for (EditBox box : List.of(xBox, zBox)) {
             box.setMaxLength(9);
@@ -386,7 +383,7 @@ public class RiftPlotterScreen extends AWWindowScreen {
         sliders.add(new Slider(Page.EXIT, rows.get(1), "gui.rift_plotter.bearing", 0.0D, 359.0D, 1.0D,
                 () -> draft.bearing(), value -> edit(draft.withExit(draft.distance(), value, draft.height())),
                 value -> Math.round(value) + "\u00b0 " + compass(value), () -> true));
-        sliders.add(new Slider(Page.EXIT, rows.get(2), "gui.rift_plotter.height", 0.0D, 160.0D, 1.0D,
+        sliders.add(new Slider(Page.EXIT, rows.get(2), "gui.rift_plotter.height", 0.0D, Plot.MAX_HEIGHT, 1.0D,
                 () -> draft.height(), value -> edit(draft.withExit(draft.distance(), draft.bearing(), value)),
                 value -> Math.round(value) + " m", () -> true));
         sliders.add(new Slider(Page.EXIT, rows.get(4), "gui.rift_plotter.aim_yaw", -90.0D, 90.0D, 1.0D,
@@ -979,32 +976,8 @@ public class RiftPlotterScreen extends AWWindowScreen {
         int y = guiTop;
         int w = PlotterLayout.WIDTH;
         int h = PlotterLayout.HEIGHT;
-        graphics.fill(x, y, x + w, y + h, PATINA_DARK);
-        graphics.fill(x, y, x + w, y + 1, PATINA_LIGHT);
-        graphics.fill(x, y, x + 1, y + h, PATINA_LIGHT);
-        graphics.fill(x + 1, y + 1, x + w - 1, y + 3, PATINA);
-        graphics.fill(x, y + h - 1, x + w, y + h, 0xFF_132A25);
-        graphics.fill(x + w - 1, y, x + w, y + h, 0xFF_132A25);
-        graphics.fill(x + 4, y + 4, x + w - 4, y + h - 4, STONE);
-        for (int row = 0; y + 4 + row * 12 < y + h - 4; row++) {
-            int top = y + 4 + row * 12;
-            graphics.fill(x + 4, top, x + w - 4, top + 1, MORTAR);
-            for (int joint = (row % 2) * 12; joint < w - 8; joint += 24) {
-                graphics.fill(x + 4 + joint, top, x + 5 + joint, Math.min(top + 12, y + h - 4), MORTAR);
-            }
-        }
-        int glow = AWAnim.blend(0xFF_2A1838, GLYPH, busy() ? 0.6F + 0.4F * AWAnim.pulse(ticksOpen, 20.0F) : 0.25F);
-        graphics.fill(x + 6, y + 6, x + w - 6, y + 7, glow);
-        graphics.fill(x + 6, y + h - 7, x + w - 6, y + h - 6, glow);
-        graphics.fill(x + 6, y + 6, x + 7, y + h - 6, glow);
-        graphics.fill(x + w - 7, y + 6, x + w - 6, y + h - 6, glow);
-        for (int[] corner : new int[][]{{x, y}, {x + w - 12, y}, {x, y + h - 12}, {x + w - 12, y + h - 12}}) {
-            graphics.fill(corner[0], corner[1], corner[0] + 12, corner[1] + 12, BRASS);
-            graphics.fill(corner[0], corner[1], corner[0] + 12, corner[1] + 1, BRASS_LIGHT);
-            graphics.fill(corner[0], corner[1] + 11, corner[0] + 12, corner[1] + 12, BRASS_DARK);
-            graphics.fill(corner[0] + 2, corner[1] + 2, corner[0] + 4, corner[1] + 4, BRASS_DARK);
-            graphics.fill(corner[0] + 8, corner[1] + 8, corner[0] + 10, corner[1] + 10, BRASS_DARK);
-        }
+        int glow = AWAnim.blend(AWRelicStyle.UNLIT, GLYPH, busy() ? 0.6F + 0.4F * AWAnim.pulse(ticksOpen, 20.0F) : 0.25F);
+        AWRelicStyle.slab(graphics, x, y, w, h, glow);
         Rect header = LAYOUT.header();
         graphics.drawString(font, title, x + header.x() + 4, y + header.y() + 2, BRASS_LIGHT, false);
         Component state = AWLang.translate(data.plotterState().translationKey()).component();
@@ -1021,9 +994,7 @@ public class RiftPlotterScreen extends AWWindowScreen {
     private void inset(GuiGraphics graphics, Rect rect) {
         int x = guiLeft + rect.x();
         int y = guiTop + rect.y();
-        graphics.fill(x - 1, y - 1, x + rect.width() + 1, y + rect.height() + 1, BRONZE);
-        graphics.fill(x - 1, y - 1, x + rect.width() + 1, y, BRONZE_LIGHT);
-        graphics.fill(x, y, x + rect.width(), y + rect.height(), WELL);
+        AWRelicStyle.well(graphics, x, y, rect.width(), rect.height());
     }
 
     /** The model of the ground, in three dimensions, and what is written over it. */
@@ -1186,11 +1157,8 @@ public class RiftPlotterScreen extends AWWindowScreen {
             boolean on = which == tab;
             int x = guiLeft + rect.x();
             int y = guiTop + rect.y();
-            graphics.fill(x, y, x + rect.width() - 1, y + rect.height(), on ? BRASS : BRASS_DARK);
-            graphics.fill(x, y, x + rect.width() - 1, y + 1, on ? BRASS_LIGHT : BRASS);
             Component label = AWLang.translate("gui.rift_plotter.tab." + which.key).component();
-            graphics.drawString(font, label, x + (rect.width() - font.width(label)) / 2, y + 3,
-                    on ? 0xFF_2A1C0C : 0xFF_E8D8B0, false);
+            AWRelicStyle.tab(graphics, font, x, y, rect.width(), rect.height(), label, on);
         }
     }
 
@@ -1241,11 +1209,7 @@ public class RiftPlotterScreen extends AWWindowScreen {
         Rect toggle = aimToggle();
         int x = guiLeft + toggle.x();
         int y = guiTop + toggle.y();
-        graphics.fill(x, y + 2, x + 9, y + 11, BRONZE);
-        graphics.fill(x + 1, y + 3, x + 8, y + 10, WELL);
-        if (draft.aimed()) {
-            graphics.fill(x + 2, y + 4, x + 7, y + 9, GOOD);
-        }
+        AWRelicStyle.check(graphics, x, y + 2, 9, draft.aimed(), true);
         graphics.drawString(font, AWScreenStyle.trim(font, AWLang.translate("gui.rift_plotter.aimed").string(),
                 toggle.width() - 13), x + 13, y + 3, draft.aimed() ? TEXT : LABEL, false);
     }
@@ -1263,11 +1227,8 @@ public class RiftPlotterScreen extends AWWindowScreen {
         int x = frame.x();
         int w = frame.width();
         int h = frame.height();
-        graphics.fill(x, 0, x + w, h, 0xE8_2A2336);
-        graphics.fill(x, 0, x + 2, h, PATINA_DARK);
-        graphics.fill(x, 0, x + 1, h, PATINA_LIGHT);
-        int glow = AWAnim.blend(0xFF_2A1838, GLYPH, busy() ? 0.6F + 0.4F * AWAnim.pulse(ticksOpen, 20.0F) : 0.25F);
-        graphics.fill(x + 4, 4, x + 5, h - 4, glow);
+        int glow = AWAnim.blend(AWRelicStyle.UNLIT, GLYPH, busy() ? 0.6F + 0.4F * AWAnim.pulse(ticksOpen, 20.0F) : 0.25F);
+        AWRelicStyle.sidebar(graphics, x, w, h, true, glow);
         graphics.drawString(font, AWLang.translate("gui.rift_plotter.entry_title").component(), side.header().x(),
                 side.header().y() + 2, BRASS_LIGHT, false);
         brassButton(graphics, side.back(), AWLang.translate("gui.rift_plotter.back").component(), true);
@@ -1275,11 +1236,8 @@ public class RiftPlotterScreen extends AWWindowScreen {
             Rect rect = side.tabs().get(i);
             SideTab which = SideTab.values()[i];
             boolean on = which == sideTab;
-            graphics.fill(rect.x(), rect.y(), rect.right() - 1, rect.bottom(), on ? BRASS : BRASS_DARK);
-            graphics.fill(rect.x(), rect.y(), rect.right() - 1, rect.y() + 1, on ? BRASS_LIGHT : BRASS);
             Component label = AWLang.translate("gui.rift_plotter.side." + which.key).component();
-            graphics.drawString(font, label, rect.x() + (rect.width() - font.width(label)) / 2, rect.y() + 3,
-                    on ? 0xFF_2A1C0C : 0xFF_E8D8B0, false);
+            AWRelicStyle.tab(graphics, font, rect.x(), rect.y(), rect.width(), rect.height(), label, on);
         }
         for (Slider slider : sliders) {
             if (slider.page == page()) {
@@ -1361,12 +1319,7 @@ public class RiftPlotterScreen extends AWWindowScreen {
     private void brassButton(GuiGraphics graphics, Rect rect, Component label, boolean active) {
         int x = guiLeft + rect.x();
         int y = guiTop + rect.y();
-        graphics.fill(x, y, x + rect.width(), y + rect.height(), active ? BRASS : BRASS_DARK);
-        graphics.fill(x, y, x + rect.width(), y + 1, active ? BRASS_LIGHT : BRASS);
-        graphics.fill(x, y + rect.height() - 1, x + rect.width(), y + rect.height(), 0xFF_4A3820);
-        String shown = AWScreenStyle.trim(font, label.getString(), rect.width() - 4);
-        graphics.drawString(font, shown, x + (rect.width() - font.width(shown)) / 2, y + (rect.height() - 8) / 2,
-                active ? 0xFF_2A1C0C : 0xFF_6A5A40, false);
+        AWRelicStyle.button(graphics, font, x, y, rect.width(), rect.height(), label, active);
     }
 
     /** What the plot costs, what the machine holds, what it is doing, and the button that fires it. */
@@ -1393,11 +1346,11 @@ public class RiftPlotterScreen extends AWWindowScreen {
         int barY = top + 13;
         int width = footerWidth();
         float tank = data.capacity() <= 0 ? 0.0F : data.essence() / (float) data.capacity();
-        graphics.fill(left, barY, left + width, barY + 5, 0xFF_140F1C);
-        graphics.fill(left, barY, left + Math.round(width * tank), barY + 5, 0xFF_6B3AA8);
+        AWRelicStyle.well(graphics, left + 1, barY + 1, width - 2, 3);
+        AWRelicStyle.fill(graphics, left, barY, left + Math.round(width * tank), barY + 5, 0xFF_6B3AA8);
         if (data.plotterState() == PlotterState.CHARGING) {
             float charged = PlotCost.progress(data.charge(), data.cost());
-            graphics.fill(left, barY + 1, left + Math.round(width * charged), barY + 4,
+            AWRelicStyle.fill(graphics, left, barY + 1, left + Math.round(width * charged), barY + 4,
                     AWAnim.blend(WARN, BRASS_LIGHT, AWAnim.pulse(ticksOpen, 8.0F)));
         }
         String held = AWLang.translate("gui.rift_plotter.tank", String.format("%,d", data.essence()),
@@ -1418,8 +1371,8 @@ public class RiftPlotterScreen extends AWWindowScreen {
             int x = guiLeft + engage.x();
             int y = guiTop + engage.y();
             int glow = AWAnim.fade(0xFF_E0305A, 0.4F + 0.4F * AWAnim.pulse(ticksOpen, 18.0F));
-            graphics.fill(x - 1, y - 1, x + engage.width() + 1, y, glow);
-            graphics.fill(x - 1, y + engage.height(), x + engage.width() + 1, y + engage.height() + 1, glow);
+            AWRelicStyle.fill(graphics, x - 1, y - 1, x + engage.width() + 1, y, glow);
+            AWRelicStyle.fill(graphics, x - 1, y + engage.height(), x + engage.width() + 1, y + engage.height() + 1, glow);
         }
     }
 
@@ -1563,7 +1516,12 @@ public class RiftPlotterScreen extends AWWindowScreen {
             Rect track = track();
             double fraction = Mth.clamp((localX - track.x()) / Math.max(1.0D, track.width()), 0.0D, 1.0D);
             double value = min + fraction * (max - min);
-            set.accept(Math.round(value / step) * step);
+            double snapped = Math.round(value / step) * step;
+            // The top is a notch of its own, so a cap that is not a whole number of steps is still reachable.
+            if (max - value < Math.abs(value - snapped)) {
+                snapped = max;
+            }
+            set.accept(Mth.clamp(snapped, min, max));
         }
 
         void nudge(double direction) {
@@ -1582,13 +1540,9 @@ public class RiftPlotterScreen extends AWWindowScreen {
             Rect track = track();
             int tx = guiLeft + track.x();
             int ty = guiTop + track.y();
-            graphics.fill(tx, ty, tx + track.width(), ty + track.height(), 0xFF_140F1C);
             float fraction = (float) Mth.clamp((value - min) / Math.max(1.0e-6D, max - min), 0.0D, 1.0D);
-            int filled = Math.round(track.width() * fraction);
-            graphics.fill(tx, ty + 1, tx + filled, ty + track.height() - 1, live ? PATINA : 0xFF_2E3A36);
-            int knob = tx + filled;
-            graphics.fill(knob - 2, ty - 2, knob + 2, ty + track.height() + 2, live ? BRASS_LIGHT : BRASS_DARK);
-            graphics.fill(knob - 1, ty - 1, knob + 1, ty + track.height() + 1, live ? BRASS : 0xFF_4A3820);
+            AWRelicStyle.slider(graphics, tx, ty, track.width(), track.height(), fraction,
+                    live ? PATINA : 0xFF_2E3A36, live);
         }
     }
 
@@ -1628,11 +1582,7 @@ public class RiftPlotterScreen extends AWWindowScreen {
             boolean live = enabled();
             int x = guiLeft + row.x();
             int y = guiTop + row.y() + 4;
-            graphics.fill(x, y, x + 10, y + 10, live ? BRONZE : 0xFF_3A2E20);
-            graphics.fill(x + 1, y + 1, x + 9, y + 9, WELL);
-            if (get()) {
-                graphics.fill(x + 2, y + 2, x + 8, y + 8, live ? GOOD : 0xFF_2E5A52);
-            }
+            AWRelicStyle.check(graphics, x, y, 10, get(), live);
             graphics.drawString(font, AWScreenStyle.trim(font, AWLang.translate(key).string(), row.width() - 14), x + 14,
                     y + 1, live ? (get() ? TEXT : LABEL) : 0xFF_5A5268, false);
         }

@@ -71,12 +71,12 @@ public class RiftModulatorScreen extends AbstractSimiScreen {
     protected void init() {
         setWindowSize(AWLayouts.MODULATOR_WIDTH, AWLayouts.MODULATOR_HEIGHT);
         super.init();
-        guiLeft = AWLayout.anchor(width, AWLayouts.MODULATOR_WIDTH, guiLeft);
-        guiTop = AWLayout.anchor(height, AWLayouts.MODULATOR_HEIGHT, guiTop);
+        guiLeft = AWLayout.anchorWindow(width, AWLayouts.MODULATOR_WIDTH, guiLeft);
+        guiTop = AWLayout.anchorWindow(height, AWLayouts.MODULATOR_HEIGHT, guiTop);
         clearWidgets();
 
         AWLayout.Rect theme = LAYOUT.theme();
-        themeButton = Button.builder(Component.empty(), b -> cycleTheme())
+        themeButton = AWButton.builder(Component.empty(), b -> cycleTheme())
                 .bounds(guiLeft + theme.x(), guiTop + theme.y(), theme.width(), theme.height())
                 .build();
         addRenderableWidget(themeButton);
@@ -307,10 +307,7 @@ public class RiftModulatorScreen extends AbstractSimiScreen {
         int y0 = y - outset;
         int x1 = x + size + outset;
         int y1 = y + size + outset;
-        graphics.fill(x0, y0, x1, y0 + 1, colour);
-        graphics.fill(x0, y1 - 1, x1, y1, colour);
-        graphics.fill(x0, y0, x0 + 1, y1, colour);
-        graphics.fill(x1 - 1, y0, x1, y1, colour);
+        AWScreenStyle.frame(graphics, x0, y0, x1 - x0, y1 - y0, colour);
     }
 
     private void renderDetail(GuiGraphics graphics) {
@@ -380,8 +377,7 @@ public class RiftModulatorScreen extends AbstractSimiScreen {
                 track.width(), track.height(), fraction, AWScreenStyle.ACCENT_DIM);
 
         int knob = guiLeft + track.x() + Math.round(track.width() * AWAnim.clamp(fraction));
-        graphics.fill(knob - 2, guiTop + track.y() - 2, knob + 2, guiTop + track.y() + track.height() + 2,
-                AWScreenStyle.ACCENT);
+        AWScreenStyle.knob(graphics, knob, guiTop + track.y() - 2, guiTop + track.y() + track.height() + 2, AWScreenStyle.ACCENT);
     }
 
     @Override

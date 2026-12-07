@@ -1,7 +1,6 @@
 package uk.co.iceconchy.aerowarptics.client.fx;
 
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
@@ -103,7 +102,7 @@ final class RiftStormTears {
         }
         Matrix4f view = SkyFrame.view(event);
         float radius = SkyFrame.radius(REACH);
-        MultiBufferSource.BufferSource buffers = Minecraft.getInstance().renderBuffers().bufferSource();
+        MultiBufferSource.BufferSource buffers = AfterShaders.buffers();
         float closing = Math.min(1.0F, storm * 1.5F);
 
         // The inside first, as a batch of its own: the End's surface is its own render type, and asking for the

@@ -8,6 +8,8 @@
     "aerowarptics:cooling_vent",
     "aerowarptics:drive_extender",
     "aerowarptics:rift_bond",
+    "aerowarptics:emergency_button",
+    "aerowarptics:pedestal_button",
     "aerowarptics:berth",
     "aerowarptics:rift_brazier",
     "aerowarptics:rift_casing",

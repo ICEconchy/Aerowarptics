@@ -25,16 +25,14 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Every rail lane on the server, whether or not anything of it is loaded.
+ * Every railhead on the server, whether or not anything of it is loaded.
  *
- * <p>World data on the overworld, as the gate registry is, because a lane spans up to three dimensions and
- * belongs to none of them. Indexed by the gate that owns it, by the gate it comes out of, and by both of its
- * tracks - the near one a player laid and the far stub this mod laid - since every question asked of a lane
- * starts from one of those four.
+ * <p>World data on the overworld, as the gate registry is, because a railhead's link spans up to three dimensions
+ * and belongs to none of them. Indexed by the gate it runs into, by the gate its corridor comes out of while linked,
+ * and by its track.
  *
- * <p>Also keeps the far stubs that are owed a tidy-up: a stub at a gate whose chunks were not loaded when its
- * lane was routed elsewhere or taken up. They are taken away when somebody next loads them - see
- * {@link RailWorks}.
+ * <p>Also keeps the far stubs that are owed a tidy-up: stubs laid out of far gates before railheads existed, taken
+ * away when somebody next loads them - see {@link RailWorks}.
  */
 public class RailLaneRegistry extends SavedData {
 
@@ -125,10 +123,30 @@ public class RailLaneRegistry extends SavedData {
         return List.copyOf(cleanups);
     }
 
-    /** The lane whose near track or far stub stands here, if there is one. */
+    /**
+     * The lane whose corridor the track standing here leads into, if there is one.
+     *
+     * <p>A railhead's own track leads into its own corridor - unless it is lent to a link, when it leads into the
+     * borrowing railhead's corridor, at that corridor's east end. A legacy lane's old far stub leads into its lane's
+     * corridor too, until it is taken up. For the railhead the track belongs to, whatever it is bound into, see
+     * {@link #railheadAt}.
+     */
     @Nullable
     public RailLane atTrack(ResourceKey<Level> dimension, BlockPos pos) {
-        return get(byTrack.get(new Place(dimension, pos)));
+        RailLane owner = get(byTrack.get(new Place(dimension, pos)));
+        if (owner == null || owner.borrowedBy() == null || !dimension.equals(owner.dimension())
+                || !pos.equals(owner.track())) {
+            return owner;
+        }
+        RailLane borrower = get(owner.borrowedBy());
+        return borrower != null ? borrower : owner;
+    }
+
+    /** The railhead whose own track this is, whatever it is bound into at the moment. */
+    @Nullable
+    public RailLane railheadAt(ResourceKey<Level> dimension, BlockPos pos) {
+        RailLane owner = get(byTrack.get(new Place(dimension, pos)));
+        return owner != null && dimension.equals(owner.dimension()) && pos.equals(owner.track()) ? owner : null;
     }
 
     /** The lane in a corridor slot. */
@@ -137,12 +155,12 @@ public class RailLaneRegistry extends SavedData {
         return get(bySlot.get(slot));
     }
 
-    /** Lanes whose near track runs into this gate. */
+    /** Railheads whose track runs into this gate. */
     public List<RailLane> ownedBy(UUID gate) {
         return collect(byGate.get(gate));
     }
 
-    /** Lanes that come out of this gate. */
+    /** Railheads whose corridor comes out of this gate - linked to one of its railheads, or a legacy stub. */
     public List<RailLane> comingOutOf(UUID gate) {
         return collect(byFar.get(gate));
     }
@@ -156,8 +174,8 @@ public class RailLaneRegistry extends SavedData {
     }
 
     /**
-     * The cells of this gate's opening that a lane runs through: its own lanes' near cells, and the far cells of
-     * lanes laid out of it. These are the cells that must always hold a pane or a socket.
+     * The cells of this gate's opening that a railhead runs through, and any a legacy stub still comes out of.
+     * These are the cells that must always hold a pane or a socket.
      */
     public Set<BlockPos> laneCells(UUID gate) {
         Set<BlockPos> cells = new HashSet<>();
@@ -165,7 +183,7 @@ public class RailLaneRegistry extends SavedData {
             cells.add(lane.cell());
         }
         for (RailLane lane : comingOutOf(gate)) {
-            if (lane.farCell() != null && lane.state() == RailLaneState.READY) {
+            if (lane.farCell() != null && lane.state() == RailLaneState.LEGACY) {
                 cells.add(lane.farCell());
             }
         }
@@ -178,21 +196,24 @@ public class RailLaneRegistry extends SavedData {
     }
 
     /**
-     * A lane at one of its two cells, and which end this is.
+     * The corridor a cell of a gate leads into, and which end of it.
      *
-     * @param nearEnd whether this is the cell the lane runs <em>into</em> - the end a train goes in at - rather
-     *                than the far cell it comes out of
+     * @param nearEnd whether the cell leads in at the corridor's west end - its own railhead's - rather than at its
+     *                east end, where a train comes out
      */
     public record End(RailLane lane, boolean nearEnd) {
     }
 
-    /** The lane running through this cell of a gate, at either of its ends, or {@code null} if none does. */
+    /** The corridor this cell of a gate leads into, at whichever end, or {@code null} if it leads into none. */
     @Nullable
     public End atCell(ResourceKey<Level> dimension, BlockPos cell) {
         for (RailLane lane : lanes.values()) {
             if (lane.dimension().equals(dimension) && lane.cell().equals(cell)) {
-                return new End(lane, true);
+                RailLane borrower = get(lane.borrowedBy());
+                return borrower != null ? new End(borrower, false) : new End(lane, true);
             }
+        }
+        for (RailLane lane : lanes.values()) {
             if (dimension.equals(lane.farDimension()) && cell.equals(lane.farCell())) {
                 return new End(lane, false);
             }
@@ -222,7 +243,7 @@ public class RailLaneRegistry extends SavedData {
 
     private void index(RailLane lane) {
         byTrack.put(new Place(lane.dimension(), lane.track()), lane.id());
-        if (lane.farDimension() != null && lane.farStub() != null) {
+        if (lane.state() == RailLaneState.LEGACY && lane.farDimension() != null && lane.farStub() != null) {
             byTrack.put(new Place(lane.farDimension(), lane.farStub()), lane.id());
         }
         byGate.computeIfAbsent(lane.gate(), key -> new HashSet<>()).add(lane.id());
@@ -234,7 +255,7 @@ public class RailLaneRegistry extends SavedData {
 
     private void unindex(RailLane lane) {
         byTrack.remove(new Place(lane.dimension(), lane.track()), lane.id());
-        if (lane.farDimension() != null && lane.farStub() != null) {
+        if (lane.state() == RailLaneState.LEGACY && lane.farDimension() != null && lane.farStub() != null) {
             byTrack.remove(new Place(lane.farDimension(), lane.farStub()), lane.id());
         }
         Set<UUID> owned = byGate.get(lane.gate());

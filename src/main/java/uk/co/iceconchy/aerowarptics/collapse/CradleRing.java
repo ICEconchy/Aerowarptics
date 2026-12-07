@@ -213,7 +213,11 @@ public final class CradleRing {
      * lifted at its middle by the bow.
      */
     public static double[] thread(double[] from, double t, double bow) {
-        double[] to = hold(from);
+        return thread(from, hold(from), t, bow);
+    }
+
+    /** {@link #thread(double[], double, double)} to any point - a Rift Wellhead's pull ends on its frame instead. */
+    public static double[] thread(double[] from, double[] to, double t, double bow) {
         return new double[]{
                 from[0] + (to[0] - from[0]) * t,
                 from[1] + (to[1] - from[1]) * t + Math.sin(Math.PI * t) * bow,
@@ -252,8 +256,12 @@ public final class CradleRing {
      * @param turn the angle it begins at, in turns - see {@link #turn}
      */
     public static double[] mote(double[] from, double t, double bow, double turn) {
-        double[] on = thread(from, t, bow);
-        double[] to = hold(from);
+        return mote(from, hold(from), t, bow, turn);
+    }
+
+    /** {@link #mote(double[], double, double, double)} on a line to any point. */
+    public static double[] mote(double[] from, double[] to, double t, double bow, double turn) {
+        double[] on = thread(from, to, t, bow);
         double ax = to[0] - from[0];
         double ay = to[1] - from[1];
         double az = to[2] - from[2];

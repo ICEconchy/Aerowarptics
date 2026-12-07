@@ -39,7 +39,12 @@ public final class RailGateLogic {
         /** The carriage is too long for the corridor and would be stuck in it. */
         HOLD_TOO_LONG,
         /** The gate is not open to the other end yet. */
-        HOLD_GATE_SHUT
+        HOLD_GATE_SHUT,
+        /**
+         * A train is on the track it would come out on at the other end. Checked before the gate is asked to dial, so
+         * a train never pays for a passage it then has to wait for.
+         */
+        HOLD_EXIT_OCCUPIED
     }
 
     /**
@@ -54,6 +59,20 @@ public final class RailGateLogic {
      */
     public static Admission admit(boolean crossing, boolean admitted, boolean laneReady, boolean fits,
                                   boolean gateOpen) {
+        return admit(crossing, admitted, laneReady, fits, gateOpen, true);
+    }
+
+    /**
+     * The same, with the far end's track looked at. A railhead is a gate's way in and its way out, so a train coming
+     * out would run into one standing on it - waiting at that gate to go somewhere, say. A train not already through
+     * is held while the far track is occupied, before the gate is asked to dial, so it neither pays nor opens a gate
+     * it then cannot use. Two trains each waiting on the other's track wait for good: a line used both ways needs a
+     * passing loop or signals back from the gate, as any single-track line does.
+     *
+     * @param exitClear whether no other train is on, or close to, the track it would come out on
+     */
+    public static Admission admit(boolean crossing, boolean admitted, boolean laneReady, boolean fits,
+                                  boolean gateOpen, boolean exitClear) {
         if (crossing) {
             return Admission.ALREADY_CROSSING;
         }
@@ -66,7 +85,27 @@ public final class RailGateLogic {
         if (!fits) {
             return Admission.HOLD_TOO_LONG;
         }
+        if (!exitClear) {
+            return Admission.HOLD_EXIT_OCCUPIED;
+        }
         return gateOpen ? Admission.PASS : Admission.HOLD_GATE_SHUT;
+    }
+
+    /**
+     * Whether another train stands in the way of a train coming out on a railhead.
+     *
+     * <p>It must be on the exit side of the gate - a train behind the one going in is no obstacle - and in the exit
+     * railhead's signal block, Create's own measure of who may meet whom. Without signals that block is the whole
+     * line behind the gate, so a terminus reached through a gate takes one train at a time; with signals placed back
+     * from the gate, only the stretch up to the first one counts. When the block cannot be read, anywhere on the exit
+     * side counts.
+     *
+     * @param onExitSide       whether the other train has a bogey on the exit side
+     * @param exitBlockKnown   whether the exit railhead's signal block could be read
+     * @param inExitBlock      whether the other train occupies that block
+     */
+    public static boolean blocksExit(boolean onExitSide, boolean exitBlockKnown, boolean inExitBlock) {
+        return onExitSide && (!exitBlockKnown || inExitBlock);
     }
 
     /** What a gate a train is waiting at should do about it. */

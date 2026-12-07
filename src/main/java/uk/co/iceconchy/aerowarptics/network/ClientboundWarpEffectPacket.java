@@ -96,7 +96,17 @@ public record ClientboundWarpEffectPacket(BlockPos drivePos,
          * open, opened. A Rift Plotter's exit stands only while traffic is coming, for as long as it is, so it is kept
          * up in steps rather than opened once for a length nobody knows. Appended, as SCATTER was.
          */
-        RIFT_HOLD
+        RIFT_HOLD,
+        /**
+         * An Emergency Button stopped the drive: it chokes, sparks and vents, and its crew feel it. Anchored at the
+         * drive, with no aperture. Appended.
+         */
+        EMERGENCY_STOP,
+        /**
+         * An aperture slammed shut by an emergency stop rather than let close - faster than {@link #RIFT_CLOSE},
+         * with a flash as it goes. Appended.
+         */
+        RIFT_SLAM
     }
 
     private static final UUID NO_AIRSHIP = new UUID(0L, 0L);

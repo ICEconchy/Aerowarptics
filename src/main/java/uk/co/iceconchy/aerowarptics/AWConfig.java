@@ -104,7 +104,6 @@ public final class AWConfig {
     public static final ModConfigSpec.IntValue RAIL_LINGER_TICKS;
     public static final ModConfigSpec.IntValue RAIL_RETRY_TICKS;
     public static final ModConfigSpec.IntValue RAIL_MAX_LANES;
-    public static final ModConfigSpec.IntValue RAIL_APRON_LENGTH;
     public static final ModConfigSpec.IntValue RAIL_RESCUE_GRACE_TICKS;
     public static final ModConfigSpec.IntValue RAIL_PRE_DIAL_DISTANCE;
     public static final ModConfigSpec.IntValue RAIL_VISIT_TICKS;
@@ -157,6 +156,9 @@ public final class AWConfig {
     public static final ModConfigSpec.IntValue BEACON_COOLDOWN_TICKS;
     public static final ModConfigSpec.IntValue BEACON_BEAM_TICKS;
     public static final ModConfigSpec.IntValue BEACON_AIM_RANGE;
+
+    public static final ModConfigSpec.IntValue EMERGENCY_LID_TICKS;
+    public static final ModConfigSpec.IntValue EMERGENCY_BRAKE_TICKS;
     public static final ModConfigSpec.IntValue PROBE_COST;
     public static final ModConfigSpec.DoubleValue PROBE_COST_PER_BLOCK;
     public static final ModConfigSpec.IntValue PROBE_ESSENCE_BUFFER;
@@ -339,13 +341,17 @@ public final class AWConfig {
 
         SERVER_BUILDER.comment("Warp cost is a fraction of a full drive charge.",
                         "cost = baseWarpCost + distance * distanceMultiplier + (mass / massReference) * sizeMultiplier",
-                        "then divided by the tier's costEfficiency.")
+                        "then divided by the tier's costEfficiency. distanceMultiplier can be lower for a tier with a",
+                        "long range; see its own comment.")
                 .push("cost");
         BASE_WARP_COST = SERVER_BUILDER
                 .comment("Flat cost of opening a rift at all.")
                 .defineInRange("baseWarpCost", uk.co.iceconchy.aerowarptics.warp.WarpCost.DEFAULT_BASE_COST, 0.0D, 1.0D);
         DISTANCE_MULTIPLIER = SERVER_BUILDER
-                .comment("Additional cost per block of travel.")
+                .comment("Additional cost per block of travel, at most. A drive tier whose maximumRange is further",
+                        "than a full charge would carry a ship at this price pays less per block: just little enough",
+                        "that a ship weighing massReference reaches the tier's whole range on one full charge.",
+                        "To hold a tier short of that, lower its maximumRange instead.")
                 .defineInRange("distanceMultiplier", uk.co.iceconchy.aerowarptics.warp.WarpCost.DEFAULT_DISTANCE_MULTIPLIER, 0.0D, 1.0D);
         SIZE_MULTIPLIER = SERVER_BUILDER
                 .comment("Additional cost per massReference units of airship mass.")
@@ -755,11 +761,6 @@ public final class AWConfig {
         RAIL_MAX_LANES = SERVER_BUILDER
                 .comment("Most rail lanes one gate may have running into it.")
                 .defineInRange("maxLanesPerGate", 8, 1, 64);
-        RAIL_APRON_LENGTH = SERVER_BUILDER
-                .comment("Straight track laid on from the stub that comes out of the far gate, for players to",
-                        "build from. A curve drawn straight off the stub is lost if the gate is routed elsewhere;",
-                        "one drawn off the apron is not.")
-                .defineInRange("apronLength", 2, 0, 16);
         RAIL_RESCUE_GRACE_TICKS = SERVER_BUILDER
                 .comment("Ticks anything may stand still in the Rift Corridor before the corridor puts it right: a",
                         "player off a train is put back at the gate they came through, and a train with nothing",
@@ -1020,7 +1021,7 @@ public final class AWConfig {
                         "is pulled back to it. Range costs nothing to run - arrivals are announced, not",
                         "searched for - so this is a gameplay limit on spying across the map, not a",
                         "performance one.")
-                .defineInRange("detectorMaxRange", 128, 1, 256);
+                .defineInRange("detectorMaxRange", 256, 1, 256);
         DETECTOR_PULSE_TICKS = SERVER_BUILDER
                 .comment("Ticks a detector's signal lasts after an arrival. Twenty is one second.",
                         "Another arrival during a pulse starts it again rather than stacking.")
@@ -1046,6 +1047,20 @@ public final class AWConfig {
                         "has to be able to reach wherever the ray lands. Deliberately well past normal",
                         "interaction range: pointing at a clearing across a valley is the whole gesture.")
                 .defineInRange("beaconAimRange", 128, 8, 512);
+        SERVER_BUILDER.pop();
+
+        SERVER_BUILDER.comment("Emergency Buttons: a covered button bound to one drive that stops its warp.")
+                .push("emergencyButton");
+        EMERGENCY_LID_TICKS = SERVER_BUILDER
+                .comment("Ticks an Emergency Button's glass cover stays up before it drops shut again.",
+                        "The cover is lifted with one click and the button pressed with the next, so this is",
+                        "how long somebody has to make up their mind.")
+                .defineInRange("emergencyLidTicks", 100, 10, 1_200);
+        EMERGENCY_BRAKE_TICKS = SERVER_BUILDER
+                .comment("Ticks an emergency stop takes to bring a moving ship to rest: one coming out of the",
+                        "far rift, or one cruising. Shorter is a harder stop - the deck feels every tick of it,",
+                        "and anybody not seated feels it more.")
+                .defineInRange("emergencyBrakeTicks", 10, 1, 200);
         SERVER_BUILDER.pop();
 
         SERVER_BUILDER.comment("What happens when a warp cannot complete.").push("failure");
@@ -1643,6 +1658,9 @@ public final class AWConfig {
     public static final ModConfigSpec.BooleanValue WARD_SPECTACLE;
     public static final ModConfigSpec.BooleanValue WELLHEAD_SPECTACLE;
     public static final ModConfigSpec.DoubleValue WELLHEAD_SHAKE;
+    public static final ModConfigSpec.BooleanValue WELLHEAD_CAGE_MOTES;
+    public static final ModConfigSpec.BooleanValue WELLHEAD_CAGE_GUIDE;
+    public static final ModConfigSpec.BooleanValue WELLHEAD_WORKS;
     public static final ModConfigSpec.BooleanValue WARD_MOTES;
     public static final ModConfigSpec.BooleanValue RIFT_LIGHTNING;
     public static final ModConfigSpec.BooleanValue RIFT_LENSING;
@@ -1747,6 +1765,20 @@ public final class AWConfig {
                 .comment("How much a Rift Wellhead's meltdown shakes the view, as a share of what it would: 0 for none",
                         "at all, 1 for all of it. Under screenShake, which turns every shake of the mod's off.")
                 .defineInRange("wellheadShake", 1.0D, 0.0D, 1.0D);
+        WELLHEAD_CAGE_MOTES = CLIENT_BUILDER
+                .comment("Draw a Rift Wellhead's pull on its cage: motes drifting into the frame from every switched-on",
+                        "Spatial Stabiliser it counts, while the collar turns fast enough for them to damp anything.")
+                .define("wellheadCageMotes", true);
+        WELLHEAD_CAGE_GUIDE = CLIENT_BUILDER
+                .comment("While you hold a Spatial Stabiliser near a formed Rift Wellhead that is short of its cage, mark",
+                        "where the rest should go to fill it and keep it balanced (teal), and any stabiliser in",
+                        "reach that is switched off (amber).")
+                .define("wellheadCageGuide", true);
+        WELLHEAD_WORKS = CLIENT_BUILDER
+                .comment("Draw a formed Rift Wellhead at work: the agitator turned by its shaft, what it is fed falling",
+                        "into the tear, the essence pooling on the chamber floor and streaming to the piped taps, the",
+                        "glass glowing and arcs jumping as it strains, and the alarm running round its edges at critical.")
+                .define("wellheadWorks", true);
         WARD_SPECTACLE = CLIENT_BUILDER
                 .comment("Draw a Rift Ward turning a rift aside: the tear caught over the field and dragged across",
                         "the sky to its rim, the dimming, and the corridor wrenched sideways for those aboard. Off,",

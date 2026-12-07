@@ -5,6 +5,7 @@ import com.simibubi.create.content.trains.graph.EdgePointType;
 import com.simibubi.create.content.trains.graph.TrackGraph;
 import com.simibubi.create.content.trains.graph.TrackGraphLocation;
 import com.simibubi.create.content.trains.graph.TrackNodeLocation;
+import com.simibubi.create.content.trains.signal.SingleBlockEntityEdgePoint;
 import com.simibubi.create.content.trains.signal.TrackEdgePoint;
 import com.simibubi.create.content.trains.track.TrackTargetingBehaviour;
 import com.simibubi.create.foundation.blockEntity.SmartBlockEntity;
@@ -14,6 +15,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.chunk.LevelChunk;
 import uk.co.iceconchy.aerowarptics.trace.Trace;
@@ -29,9 +31,14 @@ import java.util.Set;
  * Puts Create's edge points - stations, signals, train observers - back on the graph after this mod has changed it.
  *
  * <h2>Why this has to exist</h2>
- * Create tears a graph down before it builds it again: {@code TrackPropagator.onRailAdded} walks outward over the
- * connected network and calls {@code TrackGraph.removeNode} on every node it reaches, and that strips every edge
- * point off them. Normally nobody notices, because {@code removeNode} first calls
+ * <b>Since 2026-11-12 the cause is fixed at the source</b> by {@code TrackGraphMixin}, which hands each point the level
+ * it stands in ({@link #levelFor}); what follows is the history, and this class's sweep is now only a safety net for
+ * a graph that was torn down some other way.
+ *
+ * <p>Create tears a graph down before it builds it again: {@code TrackPropagator.onRailAdded} removes the nearest
+ * existing node in each direction from the added track (not the whole network, as this note once said) with
+ * {@code TrackGraph.removeNode}, and that strips every edge point off the edges next to them. Normally nobody
+ * notices, because {@code removeNode} first calls
  * {@code TrackEdgePoint.invalidate}, which resets the station's block entity so its next tick builds the point
  * again.
  *
@@ -77,6 +84,45 @@ public final class RailPoints {
     private static int settle;
 
     private RailPoints() {
+    }
+
+    /**
+     * The level {@code TrackGraph.removeNode} should invalidate an edge point with, called from
+     * {@code TrackGraphMixin}.
+     *
+     * <p>Create hands every point the one level it was propagating; the point's block entity may stand in another.
+     * A station, observer or other single-block point records its own dimension. A signal records none, only
+     * positions, and a signal stands beside the track it guards, so the dimension of the node being removed is the
+     * next best answer. Fails open: anything missing returns the level Create gave, never throws.
+     *
+     * @param given   the level Create passed
+     * @param point   the point being stripped off the graph
+     * @param removed the node being removed
+     */
+    public static LevelAccessor levelFor(LevelAccessor given, TrackEdgePoint point, TrackNodeLocation removed) {
+        try {
+            if (!(given instanceof ServerLevel level) || point == null) {
+                return given;
+            }
+            ResourceKey<Level> own = point instanceof SingleBlockEntityEdgePoint single
+                    ? single.getBlockEntityDimension() : null;
+            ResourceKey<Level> wanted = dimensionFor(own, removed == null ? null : removed.getDimension());
+            if (wanted == null || wanted.equals(level.dimension())) {
+                return given;
+            }
+            ServerLevel there = level.getServer().getLevel(wanted);
+            return there == null ? given : there;
+        } catch (RuntimeException e) {
+            return given;
+        }
+    }
+
+    /**
+     * Which dimension a stripped point is invalidated in: the one it records for itself, else the one of the node it
+     * is being removed with, else none (and the caller keeps the level it was given). Pure.
+     */
+    static <T> T dimensionFor(T pointsOwn, T nodes) {
+        return pointsOwn != null ? pointsOwn : nodes;
     }
 
     /**

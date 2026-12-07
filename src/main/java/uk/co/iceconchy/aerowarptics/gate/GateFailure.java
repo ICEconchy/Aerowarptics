@@ -79,7 +79,9 @@ public enum GateFailure implements StringRepresentable {
     /** A redstone signal on the controller is holding trains back. */
     RAIL_HELD("rail_held"),
     /** The track runs along the gate, not through it. */
-    RAIL_WRONG_WAY("rail_wrong_way");
+    RAIL_WRONG_WAY("rail_wrong_way"),
+    /** A train is on the track this one would come out on, at the far gate; it waits for it to clear. */
+    RAIL_EXIT_OCCUPIED("rail_exit_occupied");
 
     private final String name;
 

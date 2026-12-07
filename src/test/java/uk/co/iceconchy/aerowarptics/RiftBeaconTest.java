@@ -92,25 +92,26 @@ class RiftBeaconTest {
         // reasons, with the Rift Coupler; before them the two dimension reasons, with the crossing that
         // rebuilds a hull.
         // And the four a station refuses with came after all of those, with the Berth; then a rope that
-        // cannot cross into another dimension.
-        assertEquals(WarpFailure.DIMENSION_ROPED, all[all.length - 1]);
-        assertEquals(WarpFailure.BERTH_OBSTRUCTED, all[all.length - 2]);
-        assertEquals(WarpFailure.BERTH_FORBIDDEN, all[all.length - 3]);
-        assertEquals(WarpFailure.BERTH_TOO_SMALL, all[all.length - 4]);
-        assertEquals(WarpFailure.NO_FREE_BERTH, all[all.length - 5]);
-        assertEquals(WarpFailure.DESTINATION_WARDED, all[all.length - 6]);
-        assertEquals(WarpFailure.SHIP_FASTENED, all[all.length - 7]);
-        assertEquals(WarpFailure.SHIP_OUT_OF_REACH, all[all.length - 8]);
-        assertEquals(WarpFailure.FLOTILLA_NOT_READY, all[all.length - 9]);
-        assertEquals(WarpFailure.FOLD_CALLED_OFF, all[all.length - 10]);
-        assertEquals(WarpFailure.DIMENSION_TOO_TALL, all[all.length - 11]);
-        assertEquals(WarpFailure.DIMENSION_NO_ROOM, all[all.length - 12]);
-        assertEquals(WarpFailure.ARRIVAL_UNPROVEN, all[all.length - 13]);
-        assertEquals(WarpFailure.LAUNCH_UNPROVEN, all[all.length - 14]);
-        assertEquals(WarpFailure.ARRIVAL_NOT_LOADED, all[all.length - 15]);
-        assertEquals(WarpFailure.NO_CLEAR_LAUNCH, all[all.length - 16]);
-        assertEquals(WarpFailure.BEACON_DRIVE_MISSING, all[all.length - 17]);
-        assertEquals(WarpFailure.BEACON_UNBOUND, all[all.length - 18]);
+        // cannot cross into another dimension; then an Emergency Button's stop.
+        assertEquals(WarpFailure.EMERGENCY_STOP, all[all.length - 1]);
+        assertEquals(WarpFailure.DIMENSION_ROPED, all[all.length - 2]);
+        assertEquals(WarpFailure.BERTH_OBSTRUCTED, all[all.length - 3]);
+        assertEquals(WarpFailure.BERTH_FORBIDDEN, all[all.length - 4]);
+        assertEquals(WarpFailure.BERTH_TOO_SMALL, all[all.length - 5]);
+        assertEquals(WarpFailure.NO_FREE_BERTH, all[all.length - 6]);
+        assertEquals(WarpFailure.DESTINATION_WARDED, all[all.length - 7]);
+        assertEquals(WarpFailure.SHIP_FASTENED, all[all.length - 8]);
+        assertEquals(WarpFailure.SHIP_OUT_OF_REACH, all[all.length - 9]);
+        assertEquals(WarpFailure.FLOTILLA_NOT_READY, all[all.length - 10]);
+        assertEquals(WarpFailure.FOLD_CALLED_OFF, all[all.length - 11]);
+        assertEquals(WarpFailure.DIMENSION_TOO_TALL, all[all.length - 12]);
+        assertEquals(WarpFailure.DIMENSION_NO_ROOM, all[all.length - 13]);
+        assertEquals(WarpFailure.ARRIVAL_UNPROVEN, all[all.length - 14]);
+        assertEquals(WarpFailure.LAUNCH_UNPROVEN, all[all.length - 15]);
+        assertEquals(WarpFailure.ARRIVAL_NOT_LOADED, all[all.length - 16]);
+        assertEquals(WarpFailure.NO_CLEAR_LAUNCH, all[all.length - 17]);
+        assertEquals(WarpFailure.BEACON_DRIVE_MISSING, all[all.length - 18]);
+        assertEquals(WarpFailure.BEACON_UNBOUND, all[all.length - 19]);
         assertEquals(0, WarpFailure.NONE.ordinal(), "NONE must stay first");
     }
 

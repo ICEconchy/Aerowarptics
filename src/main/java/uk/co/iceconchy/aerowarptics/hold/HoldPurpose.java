@@ -42,7 +42,7 @@ public enum HoldPurpose {
 
     /** Whether this purpose holds a whole ship with Sable's ticket rather than ground with a region ticket. */
     public boolean holdsShip() {
-        return this == RESIDENCY || this == FLIGHT || this == PLOTTED || this == BERTHED;
+        return this == RESIDENCY || this == FLIGHT || this == PLOTTED || this == BERTHED || this == GATE_FAR_END;
     }
 
     public String id() {

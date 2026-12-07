@@ -1,0 +1,21 @@
+{
+  "replace": false,
+  "values": [
+    "aerowarptics:astrolabe",
+    "aerowarptics:berth",
+    "aerowarptics:emergency_button",
+    "aerowarptics:pedestal_button",
+    "aerowarptics:rift_bond",
+    "aerowarptics:rift_brazier",
+    "aerowarptics:rift_casing",
+    "aerowarptics:rift_chute",
+    "aerowarptics:rift_coupler",
+    "aerowarptics:rift_gate_frame",
+    "aerowarptics:rift_modulator",
+    "aerowarptics:rift_probe",
+    "aerowarptics:spatial_siphon",
+    "aerowarptics:spatial_stabiliser",
+    "aerowarptics:spatial_wave_detector",
+    "aerowarptics:warp_anchor"
+  ]
+}

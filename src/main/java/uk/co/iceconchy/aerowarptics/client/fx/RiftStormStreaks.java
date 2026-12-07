@@ -1,7 +1,6 @@
 package uk.co.iceconchy.aerowarptics.client.fx;
 
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
@@ -98,7 +97,7 @@ final class RiftStormStreaks {
         }
         Matrix4f view = SkyFrame.view(event);
         float radius = SkyFrame.radius(REACH);
-        MultiBufferSource.BufferSource buffers = Minecraft.getInstance().renderBuffers().bufferSource();
+        MultiBufferSource.BufferSource buffers = AfterShaders.buffers();
         VertexConsumer buffer = buffers.getBuffer(AWRenderTypes.RIFT_AURORA);
         float[] a = new float[3];
         float[] b = new float[3];

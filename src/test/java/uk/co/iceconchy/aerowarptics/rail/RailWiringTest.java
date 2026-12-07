@@ -221,18 +221,31 @@ class RailWiringTest {
                 "the guard has to come before anything is moved");
     }
 
-    /** The door is on all three blocks it needs to be on, and the socket can be clicked at all. */
+    /**
+     * The door is an open gate's pane, opened with a wrench, and the mouth is the way out with anything in hand.
+     *
+     * <p>The owner's rules of 2026-11-02: a wrench in any game mode, never an empty hand; the pane only, so a shut
+     * gate's socket stays the shapeless thing it was - an outline hanging in a shut gate is what they saw and did
+     * not want; and leaving needs no wrench, so nobody is shut in without one.
+     */
     @Test
-    void theDoorIsOnTheOpeningAndOnTheMouth() {
-        assertTrue(method(source("gate/RiftPortalBlock.java"), "protected InteractionResult useWithoutItem(")
-                .contains("CorridorDoor.enter("), "an open gate's pane is a door");
+    void theDoorIsTheOpenPaneWithAWrenchAndTheMouthIsOpenToAll() {
+        String pane = source("gate/RiftPortalBlock.java");
+        String use = method(pane, "protected ItemInteractionResult useItemOn(");
+        assertTrue(before(use, "CorridorDoor.isKey(stack)", "CorridorDoor.enter("),
+                "the pane lets somebody in without asking for a wrench first");
+        assertFalse(pane.contains("useWithoutItem("), "an empty hand on the pane is a door again");
+        assertFalse(use.contains("isCreative") || use.contains("isSpectator"),
+                "the wrench is the rule in every game mode");
         String socket = source("gate/RiftSocketBlock.java");
-        assertTrue(method(socket, "protected InteractionResult useWithoutItem(").contains("CorridorDoor.enter("),
-                "a shut gate's socket is a door too, which is when a stuck train most needs one");
-        assertFalse(method(socket, "protected VoxelShape getShape(").contains("Shapes.empty()"),
-                "a block with no shape cannot be right-clicked: the ray finds nothing and passes through");
+        assertFalse(socket.contains("CorridorDoor"), "a shut gate's socket is a door again");
+        assertTrue(method(socket, "protected VoxelShape getShape(").contains("Shapes.empty()"),
+                "a shut gate's socket shows an outline and catches clicks");
         assertTrue(method(source("rail/CorridorMouthBlock.java"), "protected InteractionResult useWithoutItem(")
                 .contains("CorridorDoor.leave("), "and the mouth is the way back out");
+        assertTrue(source("rail/CorridorDoor.java")
+                        .contains("ResourceLocation.fromNamespaceAndPath(\"c\", \"tools/wrench\")"),
+                "the key is the common wrench tag, which Create's own wrench is in");
     }
 
     /**
@@ -258,17 +271,30 @@ class RailWiringTest {
                 "and an unregistered layer is a clock nobody ever sees");
     }
 
-    /** A visitor goes back exactly where they clicked from, and is only forgotten once they are out. */
+    /**
+     * Each mouth is its own gate's, and every way out of a corridor goes through the one rule.
+     *
+     * <p>Until 2026-11-02 either mouth sent a visitor back to the gate they came in by, so the far mouth led home
+     * rather than on - the owner's report. Now the mouth at an end puts anybody out at that end's gate, a visit that
+     * runs out puts them out at the end they came in by, and the left-behind rescue is the near end of the same rule.
+     */
     @Test
-    void aVisitorGoesBackWhereTheyCameFrom() {
+    void eachMouthLeadsToItsOwnGate() {
         String door = source("rail/CorridorDoor.java");
-        assertTrue(method(door, "static boolean sendBack(").contains("entry.yaw()"),
-                "facing the way they were facing, or stepping back out spins them round");
+        String leave = method(door, "public static InteractionResult leave(");
+        assertTrue(leave.contains("nearMouth(mouth.getX()"), "a mouth must be told apart from the other end's");
+        assertTrue(leave.contains("putOut("), "and put the player out at its own end");
+        assertFalse(leave.contains("sendBack("), "a mouth that sends visitors home leads both ends to one gate");
+        assertTrue(method(door, "static boolean sendBack(").contains("entry.nearEnd()"),
+                "a visit that runs out puts them out at the end they came in by");
         assertTrue(method(source("rail/CorridorWarden.java"), "private static void rescue(")
                         .contains("CorridorDoor.sendBack("),
                 "even when it is the corridor putting them out rather than them leaving");
+        assertTrue(method(source("rail/CorridorWarden.java"), "static boolean putBackAtRailhead(")
+                        .contains("CorridorDoor.putOut(server, player, lane, true,"),
+                "the left-behind rescue is the near mouth's rule, not a second copy of it");
         assertTrue(method(door, "static void prune(").contains("player.level() != corridor"),
-                "forgotten only once they are somewhere else - one who logged out inside keeps their way back");
+                "forgotten only once they are somewhere else - one who logged out inside keeps their end");
     }
 
     // -------------------------------------------------------------- edge points
@@ -331,11 +357,100 @@ class RailWiringTest {
     }
 
     /** A station a player builds on the apron has to find the apron in the graph to attach itself to. */
+    /**
+     * A link is changed by binding alone, and Create splits a graph only when track is taken up - so every binding
+     * changed is joined again and the graphs around it split, or a graph keeps a half no train can reach and a
+     * schedule finds a station it cannot path to.
+     */
     @Test
-    void theApronIsJoinedLikeTheBoundEndsAre() {
-        String layFar = method(source("rail/RailWorks.java"), "public static RailLane layFar(");
-        assertTrue(before(layFar, "for (BlockPos apron :", "joinGraph(farLevel, apron)"),
-                "the apron was laid with a full update and never joined");
+    void everyBindingALinkChangesIsJoinedAndSplit() {
+        String reconcile = method(source("rail/RailWorks.java"), "static void reconcile(");
+        int rebinds = reconcile.split("rebind\\(", -1).length - 1;
+        assertTrue(rebinds >= 3, "the railhead's track, its corridor's west end and its east end");
+        int splits = reconcile.split("splitNear\\(", -1).length - 1;
+        assertEquals(rebinds + 1, splits, "each rebind is followed by a split, and so is the west end let go of");
+        String split = method(source("rail/RailWorks.java"), "private static void splitNear(");
+        assertTrue(split.contains("updateSplitGraph(") && split.contains("RailPoints.disturbed();"));
+    }
+
+    /** A railhead taken up lets go of its link first, so the other railhead keeps its own track. */
+    @Test
+    void aRailheadTakenUpLetsGoOfItsLinkFirst() {
+        String works = source("rail/RailWorks.java");
+        assertTrue(before(method(works, "public static void tearDown("), "unlink(server, lane);", "takeUpFar(server, lane);"));
+        assertTrue(method(works, "public static void takeUpFar(").contains("lane.state() != RailLaneState.LEGACY"),
+                "a linked railhead's far track is another railhead's own, and is never taken up as a stub");
+    }
+
+    /**
+     * The hook runs inside Create's train tick, so it only asks for links; they are made at the end of the server
+     * tick. A link joins and splits graphs, which must not happen while Create is moving every train along them.
+     */
+    @Test
+    void linksAreMadeAfterCreatesTickNotInIt() {
+        String routing = source("rail/RailRouting.java");
+        assertFalse(method(routing, "static boolean request(").contains("RailWorks.link("));
+        assertTrue(method(routing, "static void tick(").contains("RailWorks.link("));
+        assertTrue(method(source("rail/RailTransit.java"), "public static void onServerTick(")
+                .contains("RailRouting.tick(server, now);"));
+    }
+
+    /**
+     * Found in game: a train held because another stood on its exit side locked the link it waited at, while the
+     * other needed that railhead to leave - each waited for good. A train held for its exit locks nothing.
+     */
+    @Test
+    void aTrainHeldForItsExitLocksNothing() {
+        String locks = method(source("rail/RailRouting.java"), "private static Set<UUID> lockedRailheads(");
+        assertTrue(locks.split("RailTransit\\.heldForExit\\(", -1).length - 1 >= 2,
+                "neither its ticket nor its journey may lock a link");
+    }
+
+    /** Dialling ahead also loads the link, so a train is not stopped at the pane while its corridor loads. */
+    @Test
+    void dialingAheadLoadsTheLinkToo() {
+        assertTrue(method(source("rail/RailTransit.java"), "static void askAhead(")
+                .contains("RailWorks.linkBound(server, lane);"));
+    }
+
+    /**
+     * Found in game: a link came out on the far side of a one-way station, Create found the station and no path, and
+     * nothing ever tried another link. The "no path" step is wrapped too, and retries without the links just made.
+     */
+    @Test
+    void aRouteThatFindsNoPathIsTriedAgainWithoutItsLinks() {
+        String mixin = source("mixin/rail/DestinationInstructionMixin.java");
+        assertTrue(mixin.contains("TrainStatus;failedNavigation()V") && mixin.contains("RailGates.retryThroughGates("));
+        assertTrue(method(source("rail/RailRouting.java"), "static boolean retry(").contains("REJECTED.put("));
+    }
+
+    /** A link the rules no longer allow is taken down, so its stations leave trains' graphs. */
+    @Test
+    void forbiddenLinksAreTakenDown() {
+        assertTrue(method(source("rail/RailWorks.java"), "public static void onServerTick(")
+                .contains("RailRouting.dropForbidden(server);"));
+    }
+
+    /** A train is let into a corridor only once its link is bound in the world, not just in the records. */
+    @Test
+    void admissionChecksTheLinkIsReallyBound() {
+        assertTrue(method(source("rail/RailTransit.java"), "static boolean holds(")
+                .contains("RailWorks.linkBound(server, lane)"));
+        assertTrue(method(source("rail/RailTransit.java"), "static boolean holds(")
+                .contains("RailRouting.rerouteHeld(server, train, now);"),
+                "a train held at a railhead whose link has gone asks for its route again; Create never will");
+    }
+
+    /** Create's "no station" step asks the gates first, and a failure there leaves the train to Create. */
+    @Test
+    void aScheduleWithNoStationOnItsGraphAsksTheGatesFirst() {
+        String mixin = source("mixin/rail/DestinationInstructionMixin.java");
+        assertTrue(mixin.contains("failedNavigationNoTarget(") && mixin.contains("RailGates.routeThroughGates("));
+        assertTrue(json("aerowarptics.mixins.json").getAsJsonArray("mixins").toString()
+                .contains("rail.DestinationInstructionMixin"), "registered, or it never runs");
+        String gates = method(source("rail/RailGates.java"), "public static boolean routeThroughGates(");
+        assertTrue(gates.contains("catch (RuntimeException") && gates.contains("return false;"),
+                "a routing failure must fail open, to Create's own message");
     }
 
     @Test
@@ -352,6 +467,50 @@ class RailWiringTest {
                 "gate.rail.sent_on")) {
             assertTrue(lang.has("aerowarptics." + key), key);
         }
+    }
+
+    // ------------------------------------------------------------ the warden
+
+    private static final String WARDEN_TICK = "static void tick(MinecraftServer server, long now)";
+
+    /**
+     * The warden walks copies of what it empties.
+     *
+     * <p>Putting a player back, or a stray out, takes them out of the very level being walked. Walked live, the list
+     * shrinks under the loop and the next step throws - with one player in a corridor, every time, on the server
+     * thread. That was a crashed server the first time a survival visit ran out in game (2026-11-02), and the
+     * left-behind rescue had carried the same loop since rail gates were built without anybody reaching it. Nothing
+     * short of a running server can turn the loop, so the copies are read off the source.
+     */
+    @Test
+    void theWardenWalksCopiesOfWhatItEmpties() {
+        String warden = source("rail/CorridorWarden.java");
+        String tick = method(warden, WARDEN_TICK);
+        assertTrue(tick.contains("for (ServerPlayer player : List.copyOf(corridor.players()))"),
+                "the warden walks the corridor's live player list while putting players out of it");
+        assertFalse(tick.contains(": corridor.players())"), "a second loop over the live player list");
+        String strays = method(warden, "private static void evictStrays(");
+        assertFalse(strays.contains(": corridor.getAllEntities())"),
+                "strays are put out of the corridor while its live entity list is walked");
+        assertTrue(before(strays, "getAllEntities().forEach(", "changeDimension("),
+                "the strays are not gathered before any of them is moved");
+    }
+
+    /**
+     * Nobody the warden leaves alone is shown a clock. A creative operator is never put out, so a clock on their
+     * view counts down to nothing and then sits at 0:00 - which is how it looked in game on 2026-11-02.
+     */
+    @Test
+    void nobodyTheWardenLeavesAloneIsShownAClock() {
+        String enter = method(source("rail/CorridorDoor.java"), "public static InteractionResult enter(");
+        assertTrue(before(enter, "if (!CorridorWarden.exempt(player))", "ClientboundCorridorVisitPacket.left("),
+                "the door hands a creative operator a clock the warden will never keep");
+        String tick = method(source("rail/CorridorWarden.java"), WARDEN_TICK);
+        int exempt = tick.indexOf("exempt(player)");
+        int hide = tick.indexOf("CorridorDoor.hideClock(player)");
+        int skip = tick.indexOf("continue;", Math.max(exempt, 0));
+        assertTrue(exempt >= 0 && hide > exempt && hide < skip,
+                "a visitor who turns creative half way keeps a clock nobody updates");
     }
 
     // ---------------------------------------------------------- the corridor
@@ -425,6 +584,19 @@ class RailWiringTest {
     }
 
     // ----------------------------------------------------------------- mixins
+
+    /** Create hands {@code invalidate} one level for a graph of two worlds; this is what puts that right. */
+    @Test
+    void theGraphMixinInvalidatesPointsInTheirOwnWorld() {
+        String mixin = source("mixin/rail/TrackGraphMixin.java");
+        assertTrue(mixin.contains("@Mixin(TrackGraph.class)"));
+        assertTrue(mixin.contains("method = \"removeNode\""), "it must wrap the call inside removeNode");
+        assertTrue(mixin.contains("TrackEdgePoint;invalidate("), "it must wrap the invalidate call");
+        assertTrue(mixin.contains("RailPoints.levelFor("), "the mixin holds nothing but the call");
+        var mixins = json("aerowarptics.mixins.json");
+        assertTrue(mixins.getAsJsonArray("mixins").toString().contains("\"rail.TrackGraphMixin\""),
+                "registered as a common mixin, not a client-only one");
+    }
 
     @Test
     void theMixinsHoldNothingButTheCall() {

@@ -4,6 +4,7 @@ import dev.ryanhcode.sable.Sable;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.particles.BlockParticleOption;
+import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ItemParticleOption;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
@@ -77,6 +78,27 @@ public final class WarpEffects {
         Vec3 centre = toWorld(level, Vec3.atCenterOf(drive.getBlockPos()));
         RiftDriveState state = drive.state();
         float charge = drive.chargePartial(1.0F);
+
+        if (drive.scramming()) {
+            // Choked by an emergency stop: steam forced up out of the frame, thick at first and thinning, with
+            // red sparks spitting off the core while it still has anything to spit.
+            float progress = drive.scramProgress();
+            int steam = (int) Math.max(1, 4 * (1.0F - progress) * scale);
+            for (int i = 0; i < steam; i++) {
+                level.addParticle(random.nextFloat() < 0.6F ? ParticleTypes.CLOUD : ParticleTypes.WHITE_SMOKE,
+                        centre.x + jitter(random, 0.6D), centre.y + 0.5D, centre.z + jitter(random, 0.6D),
+                        jitter(random, 0.06D), 0.12D + random.nextDouble() * 0.1D, jitter(random, 0.06D));
+            }
+            if (progress < 0.5F && random.nextFloat() < 0.6F * scale) {
+                level.addParticle(new DustParticleOptions(new Vector3f(0.95F, 0.12F, 0.08F), 1.2F),
+                        centre.x + jitter(random, 0.5D), centre.y + jitter(random, 0.5D), centre.z + jitter(random, 0.5D),
+                        0.0D, 0.0D, 0.0D);
+                level.addParticle(ParticleTypes.ELECTRIC_SPARK,
+                        centre.x + jitter(random, 0.5D), centre.y + jitter(random, 0.5D), centre.z + jitter(random, 0.5D),
+                        jitter(random, 0.2D), jitter(random, 0.2D), jitter(random, 0.2D));
+            }
+            return;
+        }
 
         switch (state) {
             case CHARGING -> {
@@ -279,6 +301,42 @@ public final class WarpEffects {
                 }
                 level.playLocalSound(driveOrigin.x, driveOrigin.y, driveOrigin.z, AWSounds.WARP_FAILED.get(),
                         SoundSource.BLOCKS, 0.9F, 0.7F, false);
+            }
+            case EMERGENCY_STOP -> {
+                // The drive chokes: a hard red burst off the core, a bang, the hiss of it being vented, and a
+                // jolt through the deck. The steam after it is the drive's own to draw while it lasts - see
+                // tickDrive - so somebody who comes into range half way through still sees it.
+                int count = (int) Math.max(1, 50 * scale);
+                DustParticleOptions red = new DustParticleOptions(new Vector3f(0.95F, 0.12F, 0.08F), 1.6F);
+                for (int i = 0; i < count; i++) {
+                    double angle = random.nextDouble() * Math.PI * 2.0D;
+                    double pitch = (random.nextDouble() - 0.5D) * Math.PI;
+                    double x = Math.cos(angle) * Math.cos(pitch);
+                    double y = Math.sin(pitch);
+                    double z = Math.sin(angle) * Math.cos(pitch);
+                    level.addParticle(random.nextBoolean() ? red : AWParticles.RIFT_SPARK.get(),
+                            driveOrigin.x + x * 0.4D, driveOrigin.y + y * 0.4D, driveOrigin.z + z * 0.4D,
+                            x * 0.25D, y * 0.25D, z * 0.25D);
+                }
+                level.addParticle(ParticleTypes.FLASH, driveOrigin.x, driveOrigin.y, driveOrigin.z, 0.0D, 0.0D, 0.0D);
+                level.playLocalSound(driveOrigin.x, driveOrigin.y, driveOrigin.z, AWSounds.WARP_FAILED.get(),
+                        SoundSource.BLOCKS, 1.2F, 0.5F, false);
+                level.playLocalSound(driveOrigin.x, driveOrigin.y, driveOrigin.z, AWSounds.COLLAPSE_BOOM.get(),
+                        SoundSource.BLOCKS, 0.6F, 1.6F, false);
+                level.playLocalSound(driveOrigin.x, driveOrigin.y, driveOrigin.z, AWSounds.COOLANT_HISS.get(),
+                        SoundSource.BLOCKS, 1.0F, 0.8F, false);
+                WarpScreenShake.add(0.9F);
+            }
+            case RIFT_SLAM -> {
+                // Shut, not closed: the aperture goes three times as fast as it would, with a flash where it was
+                // and a ring of sparks thrown off its rim.
+                RiftEffectManager.slam(riftCentre);
+                level.addParticle(ParticleTypes.FLASH, riftCentre.x, riftCentre.y, riftCentre.z, 0.0D, 0.0D, 0.0D);
+                shockwave(level, riftCentre, random, Math.max(3.0D, packet.radius() * 0.5D),
+                        (int) (90 * scale), theme);
+                level.playLocalSound(riftCentre.x, riftCentre.y, riftCentre.z, AWSounds.COLLAPSE_BOOM.get(),
+                        SoundSource.BLOCKS, 1.0F, 1.3F, false);
+                WarpScreenShake.add(0.6F * shakeScale);
             }
             case SCATTER -> {
                 // Outward burst of sparks — the opposite of the converging sparks during

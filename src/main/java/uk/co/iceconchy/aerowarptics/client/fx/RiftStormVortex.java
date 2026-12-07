@@ -1,7 +1,6 @@
 package uk.co.iceconchy.aerowarptics.client.fx;
 
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.util.Mth;
 import net.neoforged.api.distmarker.Dist;
@@ -58,7 +57,7 @@ final class RiftStormVortex {
         float turn = time * TURN_RATE;
         Matrix4f view = SkyFrame.view(event);
         float radius = SkyFrame.radius(REACH);
-        MultiBufferSource.BufferSource buffers = Minecraft.getInstance().renderBuffers().bufferSource();
+        MultiBufferSource.BufferSource buffers = AfterShaders.buffers();
 
         VertexConsumer shade = buffers.getBuffer(AWRenderTypes.RIFT_SKY_SHADE);
         float[] a = new float[3];

@@ -1136,9 +1136,10 @@ restart it and hold the strongest reading. The block lights with the signal, so 
 across a yard as well as wired.
 
 **The range is set on the block**, with Create's value box on any side, from 1 to 256 blocks
-(default 32). The server caps it with `detectorMaxRange` (128 by default) and applies the cap on the
-server as the value arrives, so the box a player sees always shows the range actually in force - the
-client never reads server config to draw it. `detectorPulseTicks` sets how long a pulse lasts.
+(default 32). The server caps it with `detectorMaxRange` (256 by default, so the whole box) and applies
+the cap on the server as the value arrives, so the box a player sees always shows the range actually in
+force. The cap also reaches the client with the block's sync and becomes the box's top, so a server that
+lowers it gets a box that ends where the detector does - the client never reads server config to draw it. `detectorPulseTicks` sets how long a pulse lasts.
 
 **Nothing scans.** The drive (at `onEmerged`, the moment the hull is back in the world) and the gate (as
 it moves each traveller) call `SpatialWaveDetectorBlockEntity.announce`, which walks only the detectors
@@ -1740,6 +1741,17 @@ cost = baseWarpCost + distance × distanceMultiplier + (mass ÷ massReference) �
 `mass` is Sable's own figure for the airship. If the mass tracker has not been built yet — briefly
 after assembly — the bounding-box volume stands in.
 
+`distanceMultiplier` is a ceiling, not one price for everybody (`WarpCost.distancePrice`). A tier whose
+range is further than a full charge would carry a ship at that price pays less per block — exactly little
+enough that a hull weighing `massReference` reaches the whole range on one full charge. With the shipped
+numbers that leaves the Mk I and Mk II on the shared price and cuts the Mk III's and the Singularity's.
+It used to be one price for all four, and a full charge then carried a Mk III 55 km of its 120 and a
+Singularity 75 km of its 2,000, whatever either weighed: the long-haul drives could never use their range,
+and the console's Ship Range said so beside a Max Range nobody could reach. The price is worked out from
+the other settings rather than set per tier, so lengthening a tier's range cannot quietly bring that
+back. A server that wants a drive held short says so by shortening its range, which the screens then
+show as it is.
+
 The mass term is why a drive's range is two numbers. The tier's `maximumRange` is how far it could
 throw nothing at all; a hull spends part of every charge on its own weight, and runs out of charge
 before it runs out of range (`WarpCost.Formula.reach`). The console shows both - **Max Range** and,
@@ -1851,7 +1863,11 @@ carries across what it finds aboard, and removes the original. This mod calls it
 the sort itself. It is reached through a method handle (`compat/dimensionalsable/DimensionalSableBridge`)
 rather than compiled against, so the jar is not needed to build, and a later version that changes the
 one method this mod calls reads as "not installed" — with a warning in the log — rather than as a crash
-in the middle of a warp. Its own README says the Simulated team is building an official API for this;
+in the middle of a warp. Two versions are known: 1.1.0's
+`dev.egg.dimensionalsable.SubLevelWarper.warpConnectedSubLevels`, looked for first, and 1.0.x's
+`dev.egg.SubLevelWarper.WarpSubLevel`. 1.1.0 moves the vessel in place rather than rebuilding it — same
+UUID, same plot, contraptions still running — so most of the repairs below find nothing to do under it;
+they are what 1.0.x needs. Its own README says the Simulated team is building an official API for this;
 the bridge is the one class to swap when that lands.
 
 **When.** At the crossing — the tick a same-dimension warp teleports, with the hull deep inside the
@@ -2175,6 +2191,11 @@ them and a Display Board renders them through its numeric flaps rather than spin
 to reach a digit. Readings with nothing to say clear the target instead of writing "None": no fault, no
 course set, an empty chute tray. So does a machine that has been broken, so a sign never keeps a stale
 reading of something that is no longer there.
+
+A machine built of several blocks can be read from more than one of them. A link on a formed **Drive
+Extender** reads its drive, which matters once a drive is walled in by its own extenders on every face. A
+link on any of a **Rift Wellhead**'s ports reads the well, as one on any block of a Collapse Cradle or Rift
+Ward reads the relic.
 
 ---
 
@@ -2857,9 +2878,9 @@ The file names inside `Depends/lib/` do not matter; every `*.jar` there is picke
 the build fails to compile with hundreds of missing Create and Sable symbols.
 
 [Dimensional Sable](https://modrinth.com/mod/dimensional-sable) is optional and not needed to build: the
-mod reaches it by name at runtime. Drop `dimensional_sable-1.0.5.jar` into `Depends/` to have it in
-`runClient`, and `DimensionalSableBridgeTest` then also checks that the method this mod calls is still
-there.
+mod reaches it by name at runtime. Drop `dimensional_sable-1.1.0.jar` (or 1.0.5, which still works) into
+`Depends/` to have it in `runClient`, and `DimensionalSableBridgeTest` then also checks that one of the
+methods this mod knows how to call is still there.
 
 [Curios](https://www.curseforge.com/minecraft/mc-mods/curios) is optional too, but it is the one
 dependency fetched from a Maven repository (`maven.theillusivec4.top`), and only its API jar, at

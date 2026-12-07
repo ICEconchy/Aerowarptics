@@ -164,6 +164,13 @@ public class RiftDriveBlockEntity extends KineticBlockEntity
 
     private static final Map<RiftDriveState, RawAnimation> ANIMATIONS = new EnumMap<>(RiftDriveState.class);
 
+    /** The drive choking on an emergency stop: played once, over whatever state it is in. */
+    private static final RawAnimation EMERGENCY_CLIP = RawAnimation.begin()
+            .thenPlayAndHold("animation.rift_drive.emergency_stop");
+
+    /** How long an emergency stop's show lasts, in ticks: the clip, and the steam after it. */
+    public static final int SCRAM_TICKS = 60;
+
     static {
         for (RiftDriveState state : RiftDriveState.values()) {
             ANIMATIONS.put(state, RawAnimation.begin().thenLoop(state.animation()));
@@ -424,6 +431,17 @@ public class RiftDriveBlockEntity extends KineticBlockEntity
     private CruisePhase cruisePhase = CruisePhase.NONE;
     /** Set when somebody at the console asks a cruise to let go, and acted on at its next tick. */
     private boolean cruiseDisengage;
+    /**
+     * Set when an Emergency Button has been pressed and the ship is still braking: a hull coming out of the far
+     * rift, or a cruise dropping out. When it comes to rest the drive takes the emergency ending rather than its
+     * ordinary cooldown - see {@link #emergencyStop}.
+     */
+    private boolean emergencyPending;
+    /**
+     * Game time until which the drive is shown choking on an emergency stop - its clip, its steam - or zero. Sent
+     * to the client with the rest of the drive, so somebody who comes into range half way through still sees it.
+     */
+    private long scramUntil;
     /** The throttle the redstone input is asking for, 0 to 1, read every tick the drive is set to cruise. */
     private double cruiseThrottle;
     /** How fast the cruise is going, in blocks per tick. */
@@ -2568,7 +2586,7 @@ public class RiftDriveBlockEntity extends KineticBlockEntity
             return;
         }
         Vector3d exit = cueExit(flight).centre();
-        List<ServerPlayer> crew = airship.crew();
+        List<ServerPlayer> crew = airship.vesselCrew();
         uk.co.iceconchy.aerowarptics.ward.Wards.announce(where, turn, new Vec3(exit.x, exit.y, exit.z),
                 flight.corridorTicks(), effectiveColour(), crew, false);
         if (turn.turned()) {
@@ -2840,8 +2858,10 @@ public class RiftDriveBlockEntity extends KineticBlockEntity
             abort(WarpFailure.AIRSHIP_LOST);
             return;
         }
-        passengers.hold(airship, WarpFlight.Stage.CORRIDOR);
-        CrewManifest.refresh(airship);
+        // The whole vessel, worked out once: both ask who is aboard every part of it.
+        List<Airship> vessel = airship.vessel();
+        passengers.hold(airship, vessel, WarpFlight.Stage.CORRIDOR);
+        CrewManifest.refresh(airship, vessel);
 
         // The same runaway guard a warp has. A cruise never asks for anything near the ceiling, so a hull
         // doing more than it is one the solver has thrown, and flying on would carry it further.
@@ -2861,7 +2881,9 @@ public class RiftDriveBlockEntity extends KineticBlockEntity
         charge = FreeCruise.chargeAfter(formula, mass, cruiseStartCharge, cruiseDistance);
 
         double top = FreeCruise.perTick(tier.cruiseSpeed());
-        double brake = FreeCruise.rate(top, AWConfig.CRUISE_BRAKING_TICKS.get());
+        // An emergency stop brakes as hard as the server allows it to, not at the cruise's leisurely rate.
+        double brake = FreeCruise.rate(top, emergencyPending
+                ? AWConfig.EMERGENCY_BRAKE_TICKS.get() : AWConfig.CRUISE_BRAKING_TICKS.get());
         double accelerate = FreeCruise.rate(top, AWConfig.CRUISE_ACCELERATION_TICKS.get());
         Vector3d bow = WarpFlight.worldBow(airship, shipSpaceBow());
 
@@ -2898,7 +2920,7 @@ public class RiftDriveBlockEntity extends KineticBlockEntity
             // Otherwise a ship that will not go any faster just looks like a drive that is not working.
             String notice = cruiseNoticeKey(cruiseSight);
             if (notice != null) {
-                for (ServerPlayer player : airship.crew()) {
+                for (ServerPlayer player : airship.vesselCrew()) {
                     player.displayClientMessage(AWLang.translate(notice).component(), true);
                 }
             }
@@ -2969,7 +2991,7 @@ public class RiftDriveBlockEntity extends KineticBlockEntity
 
     /** The ship has stopped: hand it back, let the crew go, and cool down. */
     private void completeCruise(Airship airship) {
-        send(airship.crew(), ClientboundSupercruisePacket.leave());
+        send(airship.vesselCrew(), ClientboundSupercruisePacket.leave());
         // Paid for block by block on the way, so nothing is left to take when it is finished.
         committedDistance = cruiseDistance;
         committedCost = 0.0F;
@@ -2982,7 +3004,7 @@ public class RiftDriveBlockEntity extends KineticBlockEntity
     private void sendCrew(Airship airship, ClientboundSupercruisePacket.Phase phase, Vector3dc bow) {
         double top = FreeCruise.perTick(tier.cruiseSpeed());
         float fraction = top <= 0.0D ? 0.0F : (float) Math.min(1.0D, cruiseSpeed / top);
-        send(airship.crew(), new ClientboundSupercruisePacket(phase, fraction, (float) bow.x(), (float) bow.z(),
+        send(airship.vesselCrew(), new ClientboundSupercruisePacket(phase, fraction, (float) bow.x(), (float) bow.z(),
                 effectiveColour(), effectiveIntensity()));
     }
 
@@ -3169,7 +3191,7 @@ public class RiftDriveBlockEntity extends KineticBlockEntity
             boolean durable = ArrivalTicket.isLandingDurable(destination, planned.arrivalOrigin());
             boolean refuseUndurable = !AWConfig.KEEP_AIRSHIPS_LOADED.get()
                     && AWConfig.REQUIRE_LOADED_ARRIVAL.get();
-            report.add(Component.literal("  clearance checks: OFF at the console - no bow guard, corridor"
+            report.add(Component.literal("  clearance checks: OFF at the drive - no bow guard, corridor"
                     + " or arrival search; nothing ahead or at the landing has been looked at"));
             report.add(Component.literal(String.format(java.util.Locale.ROOT,
                     "  arrival: straight in at (%.1f, %.1f, %.1f), landing %s%s",
@@ -3291,7 +3313,7 @@ public class RiftDriveBlockEntity extends KineticBlockEntity
                 reading.limit(), reading.distance(), reach, safe * FreeCruise.TICKS_PER_SECOND)));
         boolean guardBlocked = clearanceChecks
                 && LaunchClearance.guard(airship, serverLevel, bow) == SafeArrival.Clearance.OBSTRUCTED;
-        report.add(Component.literal("  bow guard: " + (!clearanceChecks ? "OFF (clearance checks off at the console)"
+        report.add(Component.literal("  bow guard: " + (!clearanceChecks ? "OFF (clearance checks off at the drive)"
                 : guardBlocked ? "BLOCKED" : "CLEAR")));
         WarpFailure verdict = FreeCruise.canEngage(formula, mass, charge);
         if (!verdict.isFailure() && guardBlocked) {
@@ -3387,8 +3409,11 @@ public class RiftDriveBlockEntity extends KineticBlockEntity
         // Before the hull is moved, not after: the seats worth remembering are the ones the crew were
         // standing in when the tick began, and anybody the last tick threw off has to have the ship's
         // borrowed momentum taken back before it carries them any further.
-        passengers.hold(airship, current.stage());
-        CrewManifest.refresh(airship);
+        // Everyone aboard the whole vessel, a Rift Bond section or a docked ship included - worked out once,
+        // because both ask it.
+        List<Airship> vessel = airship.vessel();
+        passengers.hold(airship, vessel, current.stage());
+        CrewManifest.refresh(airship, vessel);
         // The attitude the flight was planned at, which is the one the crossing restores - or, for a flight
         // into a Berth, turns: so the flight is asked which it holds at this stage, and never simply for the
         // one it arrives at. Held after every physics substep, not just commanded here: the hull's own lift
@@ -3425,7 +3450,7 @@ public class RiftDriveBlockEntity extends KineticBlockEntity
                 // The wash starts as the bow goes in, not when the hull teleports. The crew's own
                 // camera crosses the aperture partway through the passage, and without this they
                 // would watch the world go dark and then carry on flying through it for a second.
-                send(airship.crew(), ClientboundCorridorPacket.enter(
+                send(airship.vesselCrew(), ClientboundCorridorPacket.enter(
                         current.transitTicks() + current.corridorTicks(), effectiveColour(), effectiveIntensity()));
             }
             case ENTER_CORRIDOR -> {
@@ -3439,7 +3464,7 @@ public class RiftDriveBlockEntity extends KineticBlockEntity
                 broadcastEffect(ClientboundWarpEffectPacket.Stage.CORRIDOR);
                 // The crew's wash is already running - it started when the bow went in. Re-arm it to
                 // cover the corridor, rather than starting it, so it does not flicker at the seam.
-                send(airship.crew(), ClientboundCorridorPacket.enter(
+                send(airship.vesselCrew(), ClientboundCorridorPacket.enter(
                         current.corridorTicks(), effectiveColour(), effectiveIntensity()));
                 // Opened now, not on arrival: anyone at the destination gets a few seconds of warning
                 // before a hull comes through it. Only they do - the crew are at this end, and are shown
@@ -3458,7 +3483,7 @@ public class RiftDriveBlockEntity extends KineticBlockEntity
             case EXIT_CORRIDOR -> {
                 // The crew is read before the hull moves. Sable's entity tracking needs a tick to
                 // catch up with a teleport, so asking afterwards can come back empty.
-                List<ServerPlayer> crew = airship.crew();
+                List<ServerPlayer> crew = airship.vesselCrew();
                 WarpTrace.stage(WarpFlight.Stage.CORRIDOR, WarpFlight.Stage.BREACH,
                         current.stageTicks(), airship, current);
                 Vector3dc departure = new Vector3d(airship.position());
@@ -3511,7 +3536,7 @@ public class RiftDriveBlockEntity extends KineticBlockEntity
                 WarpTrace.stage(WarpFlight.Stage.BREACH, WarpFlight.Stage.EMERGE,
                         current.stageTicks(), airship, current);
                 current.breached();
-                send(airship.crew(), ClientboundCorridorPacket.leave());
+                send(airship.vesselCrew(), ClientboundCorridorPacket.leave());
                 onEmerged();
             }
             case ARRIVED -> {
@@ -3735,7 +3760,7 @@ public class RiftDriveBlockEntity extends KineticBlockEntity
         // drawn in it: the wash has to be sent again, and the transit cue opens the far aperture for them.
         // Not an open cue as well - anyone already here was sent one as the corridor began, and a second
         // would stand a second aperture over the first, playing its opening from the start.
-        List<ServerPlayer> crew = airship.crew();
+        List<ServerPlayer> crew = airship.vesselCrew();
         send(crew, ClientboundCorridorPacket.enter(current.transitTicks(), effectiveColour(), effectiveIntensity()));
         showExit(here, current, crew);
         onLeftCorridor(airship);
@@ -3841,13 +3866,21 @@ public class RiftDriveBlockEntity extends KineticBlockEntity
 
             // Everyone aboard, not just whoever pressed the button - and before committedDistance is
             // cleared below, because that is the only record of how far the ship actually went.
-            AWCriteria.warpCompleted(airship.crew(), committedDistance, tier, destinationAnchor == null);
+            AWCriteria.warpCompleted(airship.vesselCrew(), committedDistance, tier, destinationAnchor == null);
 
             airship.driveVelocity(new Vector3d());
         }
         passengers.settle(airship);
         CrewManifest.close(airship.uuid());
         AttitudeHold.release(airship.uuid());
+        // A ship braked short by an emergency stop is not in its slip, and a berth would hold it where it stopped
+        // as if it were: the slip is given back instead.
+        boolean emergency = emergencyPending;
+        if (emergency) {
+            releaseBerth();
+            // Told now, while the drive still knows who ordered the warp - and this is when the ship has stopped.
+            notifyInitiator(WarpFailure.EMERGENCY_STOP);
+        }
         // The ship is in its slip: the berth takes it from here, and holds it from the server's own tick.
         if (berthId != null && level instanceof ServerLevel berthLevel) {
             uk.co.iceconchy.aerowarptics.berth.Berths.moored(berthLevel.getServer(), berthId, airship);
@@ -3860,7 +3893,7 @@ public class RiftDriveBlockEntity extends KineticBlockEntity
         // Fixed now, at the moment the warp completes: a storm that passes while the drive cools does
         // not lengthen it again, and one that arrives part-way through does not shorten it. The same goes
         // for what cools the drive - a vent started half-way through a cooldown is in time for the next.
-        int cooldown = cool(RiftStorm.cooldownTicks(level, tier));
+        int cooldown = emergency ? emergencyCooldown() : cool(RiftStorm.cooldownTicks(level, tier));
         airship.warpData().release(false, level.getGameTime() + cooldown);
         flight = null;
         destinationAnchor = null;
@@ -3872,6 +3905,10 @@ public class RiftDriveBlockEntity extends KineticBlockEntity
         committedDistance = 0.0D;
         sequenceTicks = 0;
         clearCruise();
+        if (emergency) {
+            takeEmergencyEnding(cooldown);
+            return;
+        }
         cooldownTicks = cooldown;
         cooldownTotal = cooldown;
         // Re-assert the holds now, at the settled position, rather than waiting out the renewal interval:
@@ -3882,6 +3919,114 @@ public class RiftDriveBlockEntity extends KineticBlockEntity
     }
 
     /**
+     * An Emergency Button bound to this drive has been pressed.
+     *
+     * <p>What it does depends on where the sequence is ({@link EmergencyStop}): a ship that has not been moved is
+     * stood down where it is, one inside the fold is put back where it went in, and one moving under the drive in
+     * the world - coming out of the far rift, or cruising - is braked to a stop first. However it gets there, it
+     * ends the same way: every drop of charge gone and the tier's whole cooldown, uncooled ({@link
+     * #takeEmergencyEnding}). A drive that is not warping is left exactly as it is - anybody may press a placed
+     * button, and a parked ship must not be drained by a passer-by.
+     *
+     * @param presser whoever pressed it, named to the crew; {@code null} for nobody in particular
+     * @return what the press did, for the button to say
+     */
+    public EmergencyStop.Action emergencyStop(@Nullable ServerPlayer presser) {
+        if (handedOff || !(level instanceof ServerLevel)) {
+            return EmergencyStop.Action.NOTHING_TO_STOP;
+        }
+        WarpFlight current = flight;
+        EmergencyStop.Action action = EmergencyStop.decide(state,
+                current == null ? null : current.stage(), cruiseFlying(), emergencyPending);
+        Trace.log(Trace.DRIVE, "{} emergency stop pressed by {} in {} ({}, cruise {}) -> {}", Trace.pos(worldPosition),
+                presser == null ? "nobody" : Trace.who(presser), state.name(),
+                current == null ? "no flight" : current.stage().name(), cruisePhase.name(), action.name());
+        if (!action.stops()) {
+            return action;
+        }
+
+        Airship airship = airship();
+        if (airship != null) {
+            Component told = AWLang.translate("emergency_button.crew",
+                    presser == null ? "?" : presser.getDisplayName().getString()).style(ChatFormatting.RED).component();
+            for (ServerPlayer crew : airship.vesselCrew()) {
+                crew.displayClientMessage(told, true);
+            }
+        }
+        scramUntil = level.getGameTime() + SCRAM_TICKS;
+        broadcastEffect(ClientboundWarpEffectPacket.Stage.EMERGENCY_STOP);
+        markStateDirty();
+
+        if (action == EmergencyStop.Action.BRAKE) {
+            emergencyPending = true;
+            if (cruiseFlying()) {
+                // The cruise's own drop-out, at the emergency's braking rate: see tickCruise.
+                if (cruisePhase == CruisePhase.CRUISING) {
+                    cruiseDisengage = true;
+                }
+            } else if (current != null) {
+                current.halt(AWConfig.EMERGENCY_BRAKE_TICKS.get());
+                // Whatever is left of the far aperture goes now, with the hull still half in it - it is a picture,
+                // not a solid, and the ship is held by the drive until it stops.
+                if (airship != null) {
+                    send(airship.vesselCrew(), ClientboundCorridorPacket.leave());
+                }
+                broadcastRift(arrivalLevel(), ClientboundWarpEffectPacket.Stage.RIFT_SLAM, current.exitRift(),
+                        0, 0.0D, airship == null ? List.of() : airship.vesselCrew());
+            }
+            return action;
+        }
+
+        long now = level.getGameTime();
+        int cooldown = emergencyCooldown();
+        standDown(WarpFailure.EMERGENCY_STOP, ClientboundWarpEffectPacket.Stage.RIFT_SLAM, now + cooldown);
+        takeEmergencyEnding(cooldown);
+        return action;
+    }
+
+    /**
+     * The cooldown an emergency stop leaves: the tier's own figure and nothing taken off it. Deliberately not
+     * asked through {@link #cool} or a Rift Storm - a vent does not shorten what an emergency costs.
+     */
+    private int emergencyCooldown() {
+        return Math.max(0, tier.cooldownTicks());
+    }
+
+    /**
+     * How every emergency stop ends, once the ship is stood down and at rest: empty, and cooling for the tier's
+     * whole figure. A Creative drive too - the owner asked for all of it, and a creative drive's cooldown is its
+     * own config's to make short.
+     */
+    private void takeEmergencyEnding(int cooldown) {
+        emergencyPending = false;
+        charge = 0.0F;
+        cooldownTicks = cooldown;
+        cooldownTotal = cooldown;
+        errorTicks = 0;
+        lastFailure = WarpFailure.EMERGENCY_STOP;
+        holdTimer = 0;
+        forceState(RiftDriveState.COOLDOWN);
+        Trace.log(Trace.DRIVE, "{} emergency ending: charge emptied, cooldown {} ticks (uncooled)",
+                Trace.pos(worldPosition), cooldown);
+        playSound(AWSounds.WARP_FAILED.get(), 1.2F, 0.5F);
+        playSound(AWSounds.DRIVE_COOLDOWN.get(), 0.8F, 0.6F);
+    }
+
+    /** Whether the drive is being shown choking on an emergency stop, on either side. */
+    public boolean scramming() {
+        return level != null && level.getGameTime() < scramUntil;
+    }
+
+    /** 0..1 through the emergency stop's show, or 1 when there is none. */
+    public float scramProgress() {
+        if (level == null || scramUntil <= 0L) {
+            return 1.0F;
+        }
+        long left = scramUntil - level.getGameTime();
+        return Mth.clamp(1.0F - left / (float) SCRAM_TICKS, 0.0F, 1.0F);
+    }
+
+    /**
      * Abandons the warp.
      *
      * <p>The airship is never damaged or destroyed by a failure: the worst default consequence is a
@@ -3889,6 +4034,31 @@ public class RiftDriveBlockEntity extends KineticBlockEntity
      * {@code failure.dangerousFailures} setting adds a shove, and nothing more.
      */
     public void abort(WarpFailure reason) {
+        standDown(reason, ClientboundWarpEffectPacket.Stage.RIFT_CLOSE,
+                level == null ? 0L : level.getGameTime());
+
+        // A creative drive pays nothing, for a failure as for a jump - see WarpCost.Formula.free.
+        if (reason.penalised() && !tier.creative()) {
+            charge = Math.max(0.0F, charge - (float) (double) AWConfig.FAILURE_CHARGE_PENALTY.get());
+        }
+        lastFailure = reason;
+        errorTicks = AWConfig.FAILURE_COOLDOWN_TICKS.get();
+        forceState(RiftDriveState.ERROR);
+        playSound(AWSounds.WARP_FAILED.get(), 1.0F, 1.0F);
+        broadcastEffect(ClientboundWarpEffectPacket.Stage.FAILED);
+    }
+
+    /**
+     * Everything an abandoned sequence has to undo, however it was abandoned - an abort or an emergency stop.
+     * Hands the helm back, puts a hull that was moved back where it went in, closes whatever apertures it tore,
+     * and lets go of the ship, its berth, its anchor and its fold. What the drive is left as afterwards is the
+     * caller's: an abort's error and penalty, or the emergency ending.
+     *
+     * @param closing       how the apertures go: let close, or slammed
+     * @param cooldownUntil when the hull may next be warped by anything, written into its own warp data
+     */
+    private void standDown(WarpFailure reason, ClientboundWarpEffectPacket.Stage closing, long cooldownUntil) {
+        emergencyPending = false;
         if (WarpTrace.enabled()) {
             WarpTrace.abort(worldPosition, reason, flight, sequenceTicks, traceState());
         }
@@ -3896,8 +4066,8 @@ public class RiftDriveBlockEntity extends KineticBlockEntity
         if (airship != null) {
             // Hand the helm back and, if the hull is out in the corridor, bring it home.
             airship.driveVelocity(new Vector3d());
-            send(airship.crew(), ClientboundCorridorPacket.leave());
-            send(airship.crew(), ClientboundSupercruisePacket.leave());
+            send(airship.vesselCrew(), ClientboundCorridorPacket.leave());
+            send(airship.vesselCrew(), ClientboundSupercruisePacket.leave());
             AirshipWarpData data = airship.warpData();
             // Only a hull that has actually been moved needs putting back. A run at the aperture, or
             // a passage through one, both happen where the ship already was.
@@ -3908,12 +4078,11 @@ public class RiftDriveBlockEntity extends KineticBlockEntity
             if (flight != null && foldPassage == null) {
                 // Whichever apertures this warp tore open, they have nothing left to do - the far one in
                 // the level it was opened in, which before a cross-dimension crossing is not this one.
-                broadcastRift(ClientboundWarpEffectPacket.Stage.RIFT_CLOSE, flight.entryRift(), 0);
-                broadcastRift(arrivalLevel(), ClientboundWarpEffectPacket.Stage.RIFT_CLOSE, flight.exitRift(),
-                        0, 0.0D, List.of());
+                broadcastRift(closing, flight.entryRift(), 0);
+                broadcastRift(arrivalLevel(), closing, flight.exitRift(), 0, 0.0D, List.of());
             }
             if (data.isOwnedBy(worldPosition)) {
-                data.release(true, level == null ? 0L : level.getGameTime());
+                data.release(true, cooldownUntil);
             }
             if (reason.penalised() && AWConfig.DANGEROUS_FAILURES.get() && level instanceof ServerLevel) {
                 double magnitude = AWConfig.DANGEROUS_FAILURE_IMPULSE.get() * Math.max(1.0D, airship.mass()) * 0.01D;
@@ -3934,11 +4103,6 @@ public class RiftDriveBlockEntity extends KineticBlockEntity
         }
 
         releaseBerth();
-
-        // A creative drive pays nothing, for a failure as for a jump - see WarpCost.Formula.free.
-        if (reason.penalised() && !tier.creative()) {
-            charge = Math.max(0.0F, charge - (float) (double) AWConfig.FAILURE_CHARGE_PENALTY.get());
-        }
         notifyInitiator(reason);
         if (foldOrder != null && level instanceof ServerLevel foldLevel) {
             if (foldPassage != null) {
@@ -3946,13 +4110,12 @@ public class RiftDriveBlockEntity extends KineticBlockEntity
                 // Whatever end of it was waiting only for this ship closes now; the rest wait for the others.
                 // Asked whether or not this drive's flight ever began: an escort refused at its own rift
                 // was still one of the ships the fleet's was waiting for.
-                FoldLog.Closing closing = FleetFolds.leave(foldLevel, foldOrder);
-                if (closing.entry()) {
-                    broadcastRift(ClientboundWarpEffectPacket.Stage.RIFT_CLOSE, foldPassage.entry(), 0);
+                FoldLog.Closing fleetClosing = FleetFolds.leave(foldLevel, foldOrder);
+                if (fleetClosing.entry()) {
+                    broadcastRift(closing, foldPassage.entry(), 0);
                 }
-                if (closing.exit() && foldPassage.exit() != null) {
-                    broadcastRift(arrivalLevel(), ClientboundWarpEffectPacket.Stage.RIFT_CLOSE, foldPassage.exit(),
-                            0, 0.0D, List.of());
+                if (fleetClosing.exit() && foldPassage.exit() != null) {
+                    broadcastRift(arrivalLevel(), closing, foldPassage.exit(), 0, 0.0D, List.of());
                 }
             }
             FleetFolds.failed(foldLevel, foldOrder);
@@ -3968,11 +4131,6 @@ public class RiftDriveBlockEntity extends KineticBlockEntity
         committedDistance = 0.0D;
         sequenceTicks = 0;
         clearCruise();
-        lastFailure = reason;
-        errorTicks = AWConfig.FAILURE_COOLDOWN_TICKS.get();
-        forceState(RiftDriveState.ERROR);
-        playSound(AWSounds.WARP_FAILED.get(), 1.0F, 1.0F);
-        broadcastEffect(ClientboundWarpEffectPacket.Stage.FAILED);
     }
 
     /** Forgets everything about a cruise, finished or not. Harmless on a waypoint jump. */
@@ -4179,7 +4337,7 @@ public class RiftDriveBlockEntity extends KineticBlockEntity
                 .append(" centre=").append(Trace.vec(airship.centre(new Vector3d())))
                 .append(" size=").append(Trace.blocks(box.width())).append('x')
                 .append(Trace.blocks(box.maxY() - box.minY())).append('x').append(Trace.blocks(box.length()))
-                .append(" crew=").append(airship.crew().size())
+                .append(" crew=").append(airship.vesselCrew().size())
                 .append(" parts=").append(traceParts(airship))
                 .append(" lock=").append(level == null ? "?" : airship.warpData().describe(level.getGameTime()));
         if (standingCourse != null && level instanceof ServerLevel serverLevel) {
@@ -4556,8 +4714,8 @@ public class RiftDriveBlockEntity extends KineticBlockEntity
             return;
         }
         airship.driveVelocity(new Vector3d());
-        send(airship.crew(), ClientboundCorridorPacket.leave());
-        send(airship.crew(), ClientboundSupercruisePacket.leave());
+        send(airship.vesselCrew(), ClientboundCorridorPacket.leave());
+        send(airship.vesselCrew(), ClientboundSupercruisePacket.leave());
         passengers.settle(airship);
         AttitudeHold.release(airship.uuid());
     }
@@ -4569,6 +4727,12 @@ public class RiftDriveBlockEntity extends KineticBlockEntity
         super.write(tag, registries, clientPacket);
         tag.putInt("State", state.ordinal());
         tag.putFloat("Charge", charge);
+        if (emergencyPending) {
+            tag.putBoolean("EmergencyPending", true);
+        }
+        if (scramUntil > 0L) {
+            tag.putLong("ScramUntil", scramUntil);
+        }
         tag.putFloat("CommittedCost", committedCost);
         tag.putDouble("CommittedDistance", committedDistance);
         tag.putInt("SequenceTicks", sequenceTicks);
@@ -4682,6 +4846,8 @@ public class RiftDriveBlockEntity extends KineticBlockEntity
         super.read(tag, registries, clientPacket);
         state = RiftDriveState.byIndex(tag.getInt("State"));
         charge = tag.getFloat("Charge");
+        emergencyPending = tag.getBoolean("EmergencyPending");
+        scramUntil = tag.getLong("ScramUntil");
         committedCost = tag.getFloat("CommittedCost");
         committedDistance = tag.getDouble("CommittedDistance");
         sequenceTicks = tag.getInt("SequenceTicks");
@@ -5128,6 +5294,11 @@ public class RiftDriveBlockEntity extends KineticBlockEntity
 
     private PlayState driveAnimation(AnimationState<RiftDriveBlockEntity> animationState) {
         AnimationController<RiftDriveBlockEntity> controller = animationState.getController();
+        if (scramming()) {
+            controller.setAnimation(EMERGENCY_CLIP);
+            controller.setAnimationSpeed(1.0D);
+            return PlayState.CONTINUE;
+        }
         controller.setAnimation(ANIMATIONS.get(state));
         controller.setAnimationSpeed(animationSpeed());
         return PlayState.CONTINUE;

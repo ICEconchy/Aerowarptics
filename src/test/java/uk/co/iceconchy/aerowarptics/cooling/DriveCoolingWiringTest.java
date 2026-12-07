@@ -44,7 +44,9 @@ class DriveCoolingWiringTest {
     void aCompletedWarpsCooldownGoesThroughTheCoolers() {
         String drive = source("drive/RiftDriveBlockEntity.java");
         String complete = method(drive, "private void completeWarp()");
-        assertTrue(complete.contains("int cooldown = cool(RiftStorm.cooldownTicks(level, tier));"),
+        // The one exception is an emergency stop's, which is the tier's whole figure on purpose - see
+        // EmergencyStopWiringTest. Every other warp's goes through the coolers.
+        assertTrue(complete.contains("int cooldown = emergency ? emergencyCooldown() : cool(RiftStorm.cooldownTicks(level, tier));"),
                 "the cooldown a warp earns is no longer cooled - vents and ice would do nothing");
         // One figure, used for both. A hull told the uncooled figure would refuse a second drive aboard
         // long after the first had finished cooling.

@@ -18,14 +18,15 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import uk.co.iceconchy.aerowarptics.AWConfig;
 import uk.co.iceconchy.aerowarptics.AeroWarptics;
-import uk.co.iceconchy.aerowarptics.gate.GateTraversal;
 import uk.co.iceconchy.aerowarptics.network.AWNetwork;
 import uk.co.iceconchy.aerowarptics.network.ClientboundCorridorVisitPacket;
 import uk.co.iceconchy.aerowarptics.trace.Trace;
 import uk.co.iceconchy.aerowarptics.util.AWLang;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -88,8 +89,16 @@ public final class CorridorWarden {
             return player == null || player.level() != corridor;
         });
         CorridorDoor.prune(server, corridor);
-        for (ServerPlayer player : corridor.players()) {
+        // A copy, because putting somebody back takes them out of this very list, and a list that shrinks while it
+        // is walked throws. With one player in a corridor it threw every time, and took the server down with it.
+        for (ServerPlayer player : List.copyOf(corridor.players())) {
             if (player.isSpectator() || exempt(player)) {
+                // Nobody the corridor never puts out is shown a clock: one running down to nothing reads as a
+                // promise. Cleared each second rather than just never sent, so a visitor who turns creative half way
+                // through loses theirs too.
+                if (CorridorDoor.visiting(player.getUUID()) && now % 20L == 0L) {
+                    CorridorDoor.hideClock(player);
+                }
                 continue;
             }
             boolean visiting = CorridorDoor.visiting(player.getUUID());
@@ -125,7 +134,10 @@ public final class CorridorWarden {
      * {@link #tickTrains}, which drives it out whole.
      */
     private static void evictStrays(MinecraftServer server, ServerLevel corridor) {
-        for (Entity stray : corridor.getAllEntities()) {
+        // A copy, for the same reason as the players: each one put out leaves the level being walked.
+        List<Entity> loose = new ArrayList<>();
+        corridor.getAllEntities().forEach(loose::add);
+        for (Entity stray : loose) {
             if (stray instanceof Player || stray instanceof AbstractContraptionEntity || stray.isPassenger()
                     || stray.isRemoved()) {
                 continue;
@@ -239,8 +251,8 @@ public final class CorridorWarden {
     /**
      * Puts a player back out of the corridor.
      *
-     * <p>A visitor who walked in through a gate goes back to the exact spot they clicked from; anybody else - a
-     * rider a train left behind, or a visitor whose way back a restart forgot - goes to the lane's own railhead.
+     * <p>A visitor who walked in through a gate is put out at the end they came in by, on that gate's track; anybody
+     * else - a rider a train left behind, or a visitor a restart forgot - at the near end's, the lane's railhead.
      */
     private static void rescue(MinecraftServer server, ServerPlayer player) {
         if (CorridorDoor.sendBack(server, player)) {
@@ -269,29 +281,13 @@ public final class CorridorWarden {
      */
     static boolean putBackAtRailhead(MinecraftServer server, ServerPlayer player, int slot) {
         RailLane lane = slot < 0 ? null : RailLaneRegistry.get(server).inSlot(slot);
-        ServerLevel back = lane == null ? null : server.getLevel(lane.dimension());
-        if (lane == null || back == null) {
-            return false;
-        }
-        if (player.isPassenger()) {
-            player.stopRiding();
-        }
         // On the track, a step back from the pane and facing away from it, so walking on does not take them
-        // straight back in.
-        BlockPos stand = lane.track().relative(lane.heading().getOpposite());
-        float yaw = GateTraversal.yawOfDirection(net.minecraft.world.phys.Vec3.atLowerCornerOf(
-                lane.heading().getOpposite().getNormal()));
-        player.teleportTo(back, stand.getX() + 0.5D, stand.getY() + 0.1D, stand.getZ() + 0.5D, yaw, 0.0F);
-        player.fallDistance = 0.0F;
-        player.displayClientMessage(AWLang.translate("gate.rail.rescued").component(), true);
-        AWNetwork.sendTo(player, ClientboundCorridorVisitPacket.gone());
-        CorridorDoor.forget(player.getUUID());
-        Trace.log(Trace.RAIL, "{} put back from corridor {} at {}", Trace.who(player), slot,
-                Trace.pos(lane.track()));
-        return true;
+        // straight back in - the same place the near mouth puts anybody out.
+        return lane != null && CorridorDoor.putOut(server, player, lane, true, "gate.rail.rescued");
     }
 
-    private static boolean exempt(Player player) {
+    /** Whether the corridor leaves this player alone: a creative operator, there to look at a corridor or mend one. */
+    static boolean exempt(Player player) {
         return player.isCreative() && player.hasPermissions(2);
     }
 

@@ -100,7 +100,7 @@ public final class FleetCues {
     static void slotState(ServerLevel level, RiftCouplerBlockEntity escort, int slot, boolean inStation) {
         Airship ship = escort.airship();
         if (ship != null) {
-            send(ship.crew(), new ClientboundFlotillaCuePacket(Cue.SLOT_STATE, slot, inStation));
+            send(ship.vesselCrew(), new ClientboundFlotillaCuePacket(Cue.SLOT_STATE, slot, inStation));
         }
     }
 
@@ -128,14 +128,14 @@ public final class FleetCues {
     /** A straggler's own crew: the flash and SHAKEN LOOSE. */
     static void shakenLoose(ServerLevel level, @Nullable Airship straggler) {
         if (straggler != null) {
-            send(straggler.crew(), new ClientboundFlotillaCuePacket(Cue.SHAKEN_LOOSE, 0, false));
+            send(straggler.vesselCrew(), new ClientboundFlotillaCuePacket(Cue.SHAKEN_LOOSE, 0, false));
         }
     }
 
     /** Escorts that were not ready when a fold was forced. */
     static void leftBehind(ServerLevel level, @Nullable Airship ship) {
         if (ship != null) {
-            send(ship.crew(), new ClientboundFlotillaCuePacket(Cue.LEFT_BEHIND, 0, false));
+            send(ship.vesselCrew(), new ClientboundFlotillaCuePacket(Cue.LEFT_BEHIND, 0, false));
         }
     }
 
@@ -160,7 +160,7 @@ public final class FleetCues {
 
     static List<ServerPlayer> crew(ServerLevel level, RiftCouplerBlockEntity coupler) {
         Airship ship = coupler.airship();
-        return ship == null ? List.of() : ship.crew();
+        return ship == null ? List.of() : ship.vesselCrew();
     }
 
     static List<ServerPlayer> escortCrews(ServerLevel level, RiftCouplerBlockEntity flagship) {

@@ -89,7 +89,10 @@ class BerthWiringTest {
 
     @Test
     void aFlightThatEndsGivesItsBerthBackOrIsMooredInIt() {
-        assertTrue(body(DRIVE, "public void abort(WarpFailure reason) {").contains("releaseBerth();"),
+        // An abort and an emergency stop both undo a flight through standDown, which is where the berth goes back.
+        assertTrue(body(DRIVE, "public void abort(WarpFailure reason) {").contains("standDown("),
+                "an aborted flight is no longer stood down");
+        assertTrue(body(DRIVE, "private void standDown(").contains("releaseBerth();"),
                 "an aborted flight keeps its berth reserved");
         assertTrue(body(DRIVE, "private void releaseBerth() {").contains("Berths.unreserve("));
         String complete = body(DRIVE, "private void completeWarp() {");

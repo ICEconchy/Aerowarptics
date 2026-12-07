@@ -140,12 +140,12 @@ public class RiftGateDialScreen extends AbstractSimiScreen {
     protected void init() {
         setWindowSize(AWLayouts.DIAL_WIDTH, AWLayouts.DIAL_HEIGHT);
         super.init();
-        guiLeft = AWLayout.anchor(width, AWLayouts.DIAL_WIDTH, guiLeft);
-        guiTop = AWLayout.anchor(height, AWLayouts.DIAL_HEIGHT, guiTop);
+        guiLeft = AWLayout.anchorWindow(width, AWLayouts.DIAL_WIDTH, guiLeft);
+        guiTop = AWLayout.anchorWindow(height, AWLayouts.DIAL_HEIGHT, guiTop);
         clearWidgets();
 
         AWLayout.Rect name = LAYOUT.name();
-        nameBox = new EditBox(font, guiLeft + name.x(), guiTop + name.y(), name.width(), name.height(),
+        nameBox = new AWEditBox(font, guiLeft + name.x(), guiTop + name.y(), name.width(), name.height(),
                 AWLang.translate("gui.rift_gate.name").component());
         nameBox.setMaxLength(48);
         nameBox.setValue(data.name());
@@ -158,7 +158,7 @@ public class RiftGateDialScreen extends AbstractSimiScreen {
         addRenderableWidget(nameBox);
 
         AWLayout.Rect network = LAYOUT.network();
-        networkBox = new EditBox(font, guiLeft + network.x(), guiTop + network.y(), network.width(),
+        networkBox = new AWEditBox(font, guiLeft + network.x(), guiTop + network.y(), network.width(),
                 network.height(), AWLang.translate("gui.warp_anchor.network").component());
         networkBox.setMaxLength(NetworkRules.NAME_MAX);
         networkBox.setValue(data.networkName());
@@ -170,23 +170,23 @@ public class RiftGateDialScreen extends AbstractSimiScreen {
         AWLayout.Rect dial = LAYOUT.dial();
         AWLayout.Rect access = LAYOUT.access();
         AWLayout.Rect members = LAYOUT.members();
-        dialButton = Button.builder(Component.empty(), b -> dialOrHangUp())
+        dialButton = AWButton.builder(Component.empty(), b -> dialOrHangUp())
                 .bounds(guiLeft + dial.x(), guiTop + dial.y(), dial.width(), dial.height())
                 .build();
-        accessButton = Button.builder(Component.empty(), b -> {
+        accessButton = AWButton.builder(Component.empty(), b -> {
             // The network first: whether Network is among the modes the button steps through depends on
             // the gate being on one, and the server reads these two in the order they are sent.
             commitNetwork();
             PacketDistributor.sendToServer(ServerboundGatePacket.cycleAccess(data.gatePos(), filter));
             playClick(0.9F);
         }).bounds(guiLeft + access.x(), guiTop + access.y(), access.width(), access.height()).build();
-        membersButton = Button.builder(AWLang.translate("gui.network.members").component(), b -> openMembers())
+        membersButton = AWButton.builder(AWLang.translate("gui.network.members").component(), b -> openMembers())
                 .bounds(guiLeft + members.x(), guiTop + members.y(), members.width(), members.height()).build();
 
         // The one control here that is the player's and not the gate's: it is never greyed out, whoever
         // owns the gate, and it asks the server nothing.
         AWLayout.Rect passage = LAYOUT.passage();
-        passageButton = Button.builder(Component.empty(), b -> stepPassage())
+        passageButton = AWButton.builder(Component.empty(), b -> stepPassage())
                 .bounds(guiLeft + passage.x(), guiTop + passage.y(), passage.width(), passage.height()).build();
 
         addRenderableWidget(dialButton);
@@ -477,7 +477,7 @@ public class RiftGateDialScreen extends AbstractSimiScreen {
         float markerRow = marker.get(partialTicks);
         if (markerRow >= -0.5F && markerRow <= VISIBLE_ROWS - 0.5F) {
             int y = top + Math.round(markerRow * AWLayout.ROW);
-            graphics.fill(left - AWLayout.INSET, y, left + list.width() - AWLayout.INSET,
+            AWScreenStyle.row(graphics, left - AWLayout.INSET, y, left + list.width() - AWLayout.INSET,
                     y + AWLayout.ROW, 0x30_49_D9_C4);
             AWScreenStyle.selectionBar(graphics, left - AWLayout.INSET, y, AWLayout.ROW, AWScreenStyle.OK);
         }
@@ -496,10 +496,10 @@ public class RiftGateDialScreen extends AbstractSimiScreen {
                 // A live connection is the one fact here worth seeing without reading, so it breathes
                 // rather than sitting still.
                 float glow = 0.35F + 0.25F * AWAnim.pulse(ticksOpen + partialTicks, 40.0F);
-                graphics.fill(left - AWLayout.INSET, y, left + list.width() - AWLayout.INSET,
+                AWScreenStyle.row(graphics, left - AWLayout.INSET, y, left + list.width() - AWLayout.INSET,
                         y + AWLayout.ROW, AWAnim.fade(0xFF_49_D9_C4, glow * 0.4F));
             } else if (index == hovered && !gate.id().equals(selected)) {
-                graphics.fill(left - AWLayout.INSET, y, left + list.width() - AWLayout.INSET,
+                AWScreenStyle.row(graphics, left - AWLayout.INSET, y, left + list.width() - AWLayout.INSET,
                         y + AWLayout.ROW, 0x22_FF_FF_FF);
             }
 

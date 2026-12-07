@@ -73,6 +73,7 @@ class TraceMemoTest {
         WarpCost.Formula mkI = new WarpCost.Formula(0.20D, 0.00004D, 0.15D, 40_000.0D, 1.0D, 128.0D, 4_000.0D);
         String line = TraceReport.reachLine("mk_i", mkI);
         assertTrue(line.startsWith("tier mk_i: range 128-4000"), line);
+        assertTrue(line.contains("4.00e-05 a block"), "the tier's own price per block is in the header: " + line);
         assertTrue(line.contains(" 0=4000"), line);
         assertTrue(line.contains(" 100k=4000"), line);
         assertTrue(line.contains(" 200k=1250"), "the reach falls short of the range: " + line);

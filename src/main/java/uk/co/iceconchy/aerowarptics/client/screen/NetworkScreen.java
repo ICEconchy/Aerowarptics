@@ -138,19 +138,19 @@ public class NetworkScreen extends AbstractSimiScreen {
     protected void init() {
         setWindowSize(AWLayouts.NETWORK_WIDTH, AWLayouts.NETWORK_HEIGHT);
         super.init();
-        guiLeft = AWLayout.anchor(width, AWLayouts.NETWORK_WIDTH, guiLeft);
-        guiTop = AWLayout.anchor(height, AWLayouts.NETWORK_HEIGHT, guiTop);
+        guiLeft = AWLayout.anchorWindow(width, AWLayouts.NETWORK_WIDTH, guiLeft);
+        guiTop = AWLayout.anchorWindow(height, AWLayouts.NETWORK_HEIGHT, guiTop);
         clearWidgets();
 
         Rect name = LAYOUT.name();
-        nameBox = new EditBox(font, guiLeft + name.x(), guiTop + name.y(), name.width(), name.height(),
+        nameBox = new AWEditBox(font, guiLeft + name.x(), guiTop + name.y(), name.width(), name.height(),
                 AWLang.translate("gui.warp_anchor.network").component());
         nameBox.setMaxLength(NetworkRules.NAME_MAX);
         nameBox.setValue(network == null ? "" : network.name());
         addRenderableWidget(nameBox);
 
         Rect add = LAYOUT.add();
-        addBox = new EditBox(font, guiLeft + add.x(), guiTop + add.y(), add.width(), add.height(),
+        addBox = new AWEditBox(font, guiLeft + add.x(), guiTop + add.y(), add.width(), add.height(),
                 AWLang.translate("gui.network.add_hint").component());
         addBox.setMaxLength(16);
         addBox.setHint(AWLang.translate("gui.network.add_hint").component()
@@ -158,17 +158,17 @@ public class NetworkScreen extends AbstractSimiScreen {
         addRenderableWidget(addBox);
 
         Rect addRect = LAYOUT.addButton();
-        addButton = Button.builder(AWLang.translate("gui.network.add").component(), b -> addMember())
+        addButton = AWButton.builder(AWLang.translate("gui.network.add").component(), b -> addMember())
                 .bounds(guiLeft + addRect.x(), guiTop + addRect.y(), addRect.width(), addRect.height()).build();
         addRenderableWidget(addButton);
 
         Rect remove = LAYOUT.remove();
-        removeButton = Button.builder(AWLang.translate("gui.network.remove").component(), b -> removeSelected())
+        removeButton = AWButton.builder(AWLang.translate("gui.network.remove").component(), b -> removeSelected())
                 .bounds(guiLeft + remove.x(), guiTop + remove.y(), remove.width(), remove.height()).build();
         addRenderableWidget(removeButton);
 
         Rect leave = LAYOUT.leave();
-        leaveButton = Button.builder(Component.empty(), b -> leaveOrDisband())
+        leaveButton = AWButton.builder(Component.empty(), b -> leaveOrDisband())
                 .bounds(guiLeft + leave.x(), guiTop + leave.y(), leave.width(), leave.height()).build();
         addRenderableWidget(leaveButton);
 
@@ -388,11 +388,11 @@ public class NetworkScreen extends AbstractSimiScreen {
             int y = top + row * AWLayout.ROW;
             boolean chosen = member.player().equals(selected);
             if (chosen) {
-                graphics.fill(left - AWLayout.INSET, y, left + list.width() - AWLayout.INSET,
+                AWScreenStyle.row(graphics, left - AWLayout.INSET, y, left + list.width() - AWLayout.INSET,
                         y + AWLayout.ROW, 0x33_49_D9_C4);
                 AWScreenStyle.selectionBar(graphics, left - AWLayout.INSET, y, AWLayout.ROW, AWScreenStyle.OK);
             } else if (index == hovered) {
-                graphics.fill(left - AWLayout.INSET, y, left + list.width() - AWLayout.INSET,
+                AWScreenStyle.row(graphics, left - AWLayout.INSET, y, left + list.width() - AWLayout.INSET,
                         y + AWLayout.ROW, 0x22_FF_FF_FF);
             }
             String tag = member.owner() ? AWLang.translate("gui.network.owner_tag").string() : "";

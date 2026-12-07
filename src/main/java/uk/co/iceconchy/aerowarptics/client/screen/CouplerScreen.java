@@ -108,7 +108,7 @@ public abstract class CouplerScreen extends AWWindowScreen {
             finishRename(false);
             return;
         }
-        renameBox = new EditBox(font, guiLeft + info.x(), guiTop + info.y() - 2, info.width(), info.height() + 4,
+        renameBox = new AWEditBox(font, guiLeft + info.x(), guiTop + info.y() - 2, info.width(), info.height() + 4,
                 AWLang.translate("gui.rift_coupler.rename").component());
         renameBox.setMaxLength(FleetNames.MAX_LENGTH);
         renameBox.setValue(data.shipName());

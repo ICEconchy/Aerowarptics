@@ -154,8 +154,9 @@ public final class TraceReport {
      */
     public static String reachLine(String tier, WarpCost.Formula formula) {
         StringBuilder out = new StringBuilder(String.format(Locale.ROOT,
-                "tier %s: range %s-%s, efficiency %.2f; reach on a full charge by hull mass:", tier,
-                Trace.blocks(formula.minimumDistance()), Trace.blocks(formula.maximumDistance()), formula.efficiency()));
+                "tier %s: range %s-%s, efficiency %.2f, %.3g a block; reach on a full charge by hull mass:", tier,
+                Trace.blocks(formula.minimumDistance()), Trace.blocks(formula.maximumDistance()), formula.efficiency(),
+                formula.distanceMultiplier()));
         for (double mass : MASSES) {
             double reach = formula.reach(mass);
             out.append(' ').append(mass == 0.0D ? "0" : Math.round(mass / 1000.0D) + "k").append('=')

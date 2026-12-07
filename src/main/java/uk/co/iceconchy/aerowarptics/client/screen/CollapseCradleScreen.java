@@ -4,6 +4,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Inventory;
@@ -30,8 +31,9 @@ import java.util.List;
  *
  * <p>A slab of rift-stone in a verdigris frame, brass plates bolted at its corners, a channel of carving round its
  * edge that lights as the cradle works - and fails with it: when a collapse is heading for trouble the carving
- * flickers and runs red, cracks spread in from the corners, and the dial's needle will not keep still. Nothing
- * here comes from a texture; it is fills, like the rest of this mod's screens, laid out by {@link CradleLayout}.
+ * flickers and runs red, cracks spread in from the corners, and the dial's needle will not keep still. The slab,
+ * the machine, the slots and the plates are {@code relic/} sprites ({@link AWRelicStyle}); what moves - the
+ * rings, the arms, the dial, the cracks - is drawn live over them. Laid out by {@link CradleLayout}.
  *
  * <p>On the left, the machine in elevation with its three slots where they are on the machine - the arms in the
  * rings, the cup in the plinth, the tray below - and the offerings on the depots round it down either side. In
@@ -43,15 +45,7 @@ import java.util.List;
 @OnlyIn(Dist.CLIENT)
 public class CollapseCradleScreen extends AbstractContainerScreen<CollapseCradleMenu> {
 
-    private static final int STONE = 0xFF_2A2336;
-    private static final int STONE_LIGHT = 0xFF_3B3349;
-    private static final int STONE_EDGE = 0xFF_50465F;
-    private static final int MORTAR = 0xFF_1B1524;
-    private static final int WELL = 0xFF_140F1C;
-    private static final int PATINA_DARK = 0xFF_27554B;
-    private static final int PATINA = 0xFF_43866F;
     private static final int PATINA_LIGHT = 0xFF_70B698;
-    private static final int BRONZE = 0xFF_7E5C34;
     private static final int BRONZE_LIGHT = 0xFF_B4884F;
     private static final int BRASS_DARK = 0xFF_7A6038;
     private static final int BRASS = 0xFF_B08D57;
@@ -63,6 +57,17 @@ public class CollapseCradleScreen extends AbstractContainerScreen<CollapseCradle
     private static final int GOOD = 0xFF_49D9C4;
     private static final int WARN = 0xFF_E0B04A;
     private static final int BAD = 0xFF_D95C4A;
+
+    private static final ResourceLocation ALTAR = AWSprites.id("relic/cradle_altar");
+    private static final ResourceLocation MOUTH_OPEN = AWSprites.id("relic/cradle_mouth_open");
+    private static final ResourceLocation TRAY = AWSprites.id("relic/cradle_tray");
+    private static final ResourceLocation SLOT = AWSprites.id("relic/slot");
+    private static final ResourceLocation SLOT_LIT = AWSprites.id("relic/slot_lit");
+    private static final ResourceLocation DEPOT = AWSprites.id("relic/depot");
+    private static final ResourceLocation PROGRESS = AWSprites.id("relic/progress_track");
+    private static final ResourceLocation START = AWSprites.id("relic/start");
+    private static final ResourceLocation START_HOVER = AWSprites.id("relic/start_hover");
+    private static final ResourceLocation START_OFF = AWSprites.id("relic/start_off");
 
     private final CradleLayout.Panel layout = CradleLayout.panel();
 
@@ -110,6 +115,11 @@ public class CollapseCradleScreen extends AbstractContainerScreen<CollapseCradle
         double strain = strain(panel);
         long tick = minecraft == null || minecraft.level == null ? 0L : minecraft.level.getGameTime();
         frame(graphics, panel, strain, tick);
+        // The player's own slots, sunk into the stone as the machine's are. The first three are the machine's.
+        for (int i = 3; i < menu.slots.size(); i++) {
+            net.minecraft.world.inventory.Slot slot = menu.slots.get(i);
+            AWSprites.draw(graphics, SLOT, leftPos + slot.x - 1, topPos + slot.y - 1, 18, 18);
+        }
         altar(graphics, panel);
         dial(graphics, panel, strain);
         readouts(graphics, panel);
@@ -131,36 +141,8 @@ public class CollapseCradleScreen extends AbstractContainerScreen<CollapseCradle
         int y = topPos;
         int w = imageWidth;
         int h = imageHeight;
-        // Verdigris frame, bevelled: light catching the top and left, shadow under the bottom and right.
-        graphics.fill(x, y, x + w, y + h, PATINA_DARK);
-        graphics.fill(x, y, x + w, y + 1, PATINA_LIGHT);
-        graphics.fill(x, y, x + 1, y + h, PATINA_LIGHT);
-        graphics.fill(x + 1, y + 1, x + w - 1, y + 3, PATINA);
-        graphics.fill(x, y + h - 1, x + w, y + h, 0xFF_132A25);
-        graphics.fill(x + w - 1, y, x + w, y + h, 0xFF_132A25);
-        // Rift-stone within it, laid in courses.
-        graphics.fill(x + 4, y + 4, x + w - 4, y + h - 4, STONE);
-        for (int row = 0; y + 4 + row * 12 < y + h - 4; row++) {
-            int top = y + 4 + row * 12;
-            graphics.fill(x + 4, top, x + w - 4, top + 1, MORTAR);
-            for (int joint = (row % 2) * 12; joint < w - 8; joint += 24) {
-                graphics.fill(x + 4 + joint, top, x + 5 + joint, Math.min(top + 12, y + h - 4), MORTAR);
-            }
-        }
-        // The carving round the edge, lit as the machine works - and flickering red as it fails.
-        int glow = carving(panel, strain, tick);
-        graphics.fill(x + 6, y + 6, x + w - 6, y + 7, glow);
-        graphics.fill(x + 6, y + h - 7, x + w - 6, y + h - 6, glow);
-        graphics.fill(x + 6, y + 6, x + 7, y + h - 6, glow);
-        graphics.fill(x + w - 7, y + 6, x + w - 6, y + h - 6, glow);
-        // Brass plates bolted over the corners, where the old frame split.
-        for (int[] corner : new int[][]{{x, y}, {x + w - 12, y}, {x, y + h - 12}, {x + w - 12, y + h - 12}}) {
-            graphics.fill(corner[0], corner[1], corner[0] + 12, corner[1] + 12, BRASS);
-            graphics.fill(corner[0], corner[1], corner[0] + 12, corner[1] + 1, BRASS_LIGHT);
-            graphics.fill(corner[0], corner[1] + 11, corner[0] + 12, corner[1] + 12, BRASS_DARK);
-            graphics.fill(corner[0] + 2, corner[1] + 2, corner[0] + 4, corner[1] + 4, BRASS_DARK);
-            graphics.fill(corner[0] + 8, corner[1] + 8, corner[0] + 10, corner[1] + 10, BRASS_DARK);
-        }
+        // The slab, and the carving round its edge lit as the machine works - flickering red as it fails.
+        AWRelicStyle.slab(graphics, x, y, w, h, carving(panel, strain, tick));
         // The header: the machine's name, and what it is doing.
         graphics.drawString(font, title, x + 14, y + 6, BRASS_LIGHT, false);
         Component state = state(panel);
@@ -195,9 +177,7 @@ public class CollapseCradleScreen extends AbstractContainerScreen<CollapseCradle
     private void inset(GuiGraphics graphics, Rect rect) {
         int x = leftPos + rect.x();
         int y = topPos + rect.y();
-        graphics.fill(x - 1, y - 1, x + rect.width() + 1, y + rect.height() + 1, BRONZE);
-        graphics.fill(x - 1, y - 1, x + rect.width() + 1, y, BRONZE_LIGHT);
-        graphics.fill(x, y, x + rect.width(), y + rect.height(), WELL);
+        AWRelicStyle.well(graphics, x, y, rect.width(), rect.height());
     }
 
     private Component state(@Nullable CradlePanel panel) {
@@ -221,20 +201,12 @@ public class CollapseCradleScreen extends AbstractContainerScreen<CollapseCradle
         int x = leftPos + altar.x();
         int y = topPos + altar.y();
         int cx = leftPos + CradleLayout.ARMS_X + 8;
-        // Crown, pillars and plinth.
-        graphics.fill(cx - 26, y + 4, cx + 26, y + 10, PATINA);
-        graphics.fill(cx - 26, y + 4, cx + 26, y + 5, PATINA_LIGHT);
+        // Crown, pillars and plinth - and the crown's mouth gaping while a collapse is open.
+        AWSprites.draw(graphics, ALTAR, cx - 34, y + 4, 68, 86);
         boolean open = panel != null && panel.mode() == CradlePanel.COLLAPSE;
-        graphics.fill(cx - 8, y + 5, cx + 8, y + 9, open ? 0xFF_05030A : BRONZE);
-        graphics.fill(cx - 26, y + 10, cx - 21, y + 64, PATINA);
-        graphics.fill(cx + 21, y + 10, cx + 26, y + 64, PATINA);
-        graphics.fill(cx - 26, y + 22, cx - 21, y + 23, BRASS);
-        graphics.fill(cx + 21, y + 22, cx + 26, y + 23, BRASS);
-        graphics.fill(cx - 26, y + 44, cx - 21, y + 45, BRASS);
-        graphics.fill(cx + 21, y + 44, cx + 26, y + 45, BRASS);
-        graphics.fill(cx - 30, y + 64, cx + 30, y + 86, STONE_LIGHT);
-        graphics.fill(cx - 30, y + 64, cx + 30, y + 65, STONE_EDGE);
-        graphics.fill(cx - 34, y + 86, cx + 34, y + 90, STONE_EDGE);
+        if (open) {
+            AWSprites.draw(graphics, MOUTH_OPEN, cx - 8, y + 5, 16, 4);
+        }
         // The rings round the arms: flat at rest, tumbling while a collapse winds.
         rings(graphics, panel, cx, topPos + CradleLayout.ARMS_Y + 8);
         // The arms reaching up from the plinth to hold what the cradle holds.
@@ -242,7 +214,7 @@ public class CollapseCradleScreen extends AbstractContainerScreen<CollapseCradle
         thick(graphics, cx - 18, y + 64, cx - 12, wrist, BRASS);
         thick(graphics, cx + 18, y + 64, cx + 12, wrist, BRASS);
         // The tray under the machine, where what it made is held.
-        graphics.fill(cx - 16, topPos + CradleLayout.OUT_Y + 12, cx + 16, topPos + CradleLayout.OUT_Y + 18, BRASS_DARK);
+        AWSprites.draw(graphics, TRAY, cx - 16, topPos + CradleLayout.OUT_Y + 12, 32, 6);
         graphics.drawString(font, AWLang.translate("gui.collapse_cradle.panel.made").component(), cx + 12,
                 topPos + CradleLayout.OUT_Y + 4, LABEL, false);
         well(graphics, CradleLayout.ARMS_X, CradleLayout.ARMS_Y, panel != null && panel.ready());
@@ -251,8 +223,8 @@ public class CollapseCradleScreen extends AbstractContainerScreen<CollapseCradle
         // The depots: those on the west of the machine down the left, those on the east down the right.
         List<Rect> spots = layout.offerings();
         for (Rect spot : spots) {
-            graphics.fill(leftPos + spot.x() - 1, topPos + spot.y() - 1, leftPos + spot.right() + 1,
-                    topPos + spot.bottom() + 1, MORTAR);
+            AWSprites.draw(graphics, DEPOT, leftPos + spot.x() - 1, topPos + spot.y() - 1, spot.width() + 2,
+                    spot.height() + 2);
         }
         List<CradlePanel.Offering> placed = placed(panel);
         for (int i = 0; i < placed.size(); i++) {
@@ -318,8 +290,7 @@ public class CollapseCradleScreen extends AbstractContainerScreen<CollapseCradle
         Rect well = CradleLayout.well(itemX, itemY);
         int x = leftPos + well.x();
         int y = topPos + well.y();
-        graphics.fill(x - 1, y - 1, x + well.width() + 1, y + well.height() + 1, lit ? BRASS_LIGHT : BRASS_DARK);
-        graphics.fill(x, y, x + well.width(), y + well.height(), WELL);
+        AWSprites.draw(graphics, lit ? SLOT_LIT : SLOT, x - 1, y - 1, well.width() + 2, well.height() + 2);
     }
 
     // ------------------------------------------------------------------ the dial
@@ -365,15 +336,14 @@ public class CollapseCradleScreen extends AbstractContainerScreen<CollapseCradle
         Rect bar = layout.progress();
         int bx = leftPos + bar.x();
         int by = topPos + bar.y();
-        graphics.fill(bx, by, bx + bar.width(), by + bar.height(), WELL);
-        graphics.fill(bx, by, bx + bar.width(), by + 1, BRONZE);
+        AWSprites.draw(graphics, PROGRESS, bx, by, bar.width(), bar.height());
         if (panel != null && panel.mode() != CradlePanel.IDLE) {
             int filled = (int) Math.round(bar.width() * Mth.clamp(panel.progress(), 0.0F, 1.0F));
-            graphics.fill(bx, by + 2, bx + filled, by + bar.height() - 1, ESSENCE);
+            AWRelicStyle.fill(graphics, bx, by + 2, bx + filled, by + bar.height() - 1, ESSENCE);
             if (panel.mode() == CradlePanel.COLLAPSE) {
                 for (double beat : new double[]{CollapseRules.SPIN_UP_END, CollapseRules.OPENING_END, CollapseRules.WINDING_END}) {
                     int tx = bx + (int) Math.round(bar.width() * beat);
-                    graphics.fill(tx, by + 1, tx + 1, by + bar.height(), BRASS_LIGHT);
+                    AWRelicStyle.fill(graphics, tx, by + 1, tx + 1, by + bar.height(), BRASS_LIGHT);
                 }
             }
         }
@@ -498,14 +468,13 @@ public class CollapseCradleScreen extends AbstractContainerScreen<CollapseCradle
     private void gauge(GuiGraphics graphics, Rect rect, double fill, int colour, double mark, double secondMark) {
         int x = leftPos + rect.x();
         int y = topPos + rect.y();
-        graphics.fill(x - 1, y - 1, x + rect.width() + 1, y + rect.height() + 1, BRONZE);
-        graphics.fill(x, y, x + rect.width(), y + rect.height(), WELL);
+        AWRelicStyle.well(graphics, x, y, rect.width(), rect.height());
         int filled = (int) Math.round(rect.height() * Mth.clamp(fill, 0.0D, 1.0D));
-        graphics.fill(x + 1, y + rect.height() - filled, x + rect.width() - 1, y + rect.height(), colour);
+        AWRelicStyle.fill(graphics, x + 1, y + rect.height() - filled, x + rect.width() - 1, y + rect.height(), colour);
         for (double at : new double[]{mark, secondMark}) {
             if (at >= 0.0D) {
                 int my = y + rect.height() - (int) Math.round(rect.height() * Mth.clamp(at, 0.0D, 1.0D));
-                graphics.fill(x - 3, my, x + rect.width() + 3, my + 1, BRASS_LIGHT);
+                AWRelicStyle.fill(graphics, x - 3, my, x + rect.width() + 3, my + 1, BRASS_LIGHT);
             }
         }
     }
@@ -524,14 +493,7 @@ public class CollapseCradleScreen extends AbstractContainerScreen<CollapseCradle
         int y = topPos + start.y();
         boolean ready = panel != null && panel.ready();
         boolean hover = ready && start.contains(mouseX - leftPos, mouseY - topPos);
-        int face = ready ? hover ? BRASS_LIGHT : BRASS : BRONZE;
-        graphics.fill(x, y, x + start.width(), y + start.height(), face);
-        graphics.fill(x, y, x + start.width(), y + 1, ready ? 0xFF_F4DC9C : BRONZE_LIGHT);
-        graphics.fill(x, y + start.height() - 2, x + start.width(), y + start.height(), ready ? BRASS_DARK : 0xFF_4A3420);
-        for (int[] rivet : new int[][]{{x + 3, y + 3}, {x + start.width() - 5, y + 3},
-                {x + 3, y + start.height() - 6}, {x + start.width() - 5, y + start.height() - 6}}) {
-            graphics.fill(rivet[0], rivet[1], rivet[0] + 2, rivet[1] + 2, BRASS_DARK);
-        }
+        AWSprites.draw(graphics, ready ? hover ? START_HOVER : START : START_OFF, x, y, start.width(), start.height());
         Component label = startLabel(panel);
         graphics.drawString(font, label, x + (start.width() - font.width(label)) / 2, y + 8,
                 ready ? 0xFF_2A1C0C : 0xFF_C8B8A0, false);

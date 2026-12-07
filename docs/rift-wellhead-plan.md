@@ -51,7 +51,10 @@ Where the build settled something this plan left open, or differs from it:
 - **The corrupted shell turns ground to Scarred Stone and rains it back; it does not swap blocks' places**, as
   the plan had it. A swap moves somebody's chest as readily as a stone.
 - **Loose ground that flies is capped at 140 pieces**; past that, ground in the swell is swallowed where it lies.
-- **Running effects are the alarm, the hops and the harm.** The posed ribs and cracking panes wait on the model.
+- **Running effects are the alarm, the hops and the harm** - and, since 2026-11-22, `WellheadWorksView`: an
+  agitator of rings turned by the shaft, fed items falling into the tear, an essence pool and streams to piped taps,
+  arcs, a glass glow by band, and a red alarm round the edges at critical (arithmetic in `WellheadWorks`). Drawn by
+  code over the frame, not the generated model, which is still not built.
 - **Advancements are for whoever is standing by**, not whoever did it: nobody in particular forms a frame or
   melts one down. *Tapped the Wound*, *Not Today Either* (a scram at critical), *It Was Like That When I Found It*.
 - **A scar zone refuses a new wellhead and stops rift rain in a siphon.** It does not stop a siphon's warp draught.

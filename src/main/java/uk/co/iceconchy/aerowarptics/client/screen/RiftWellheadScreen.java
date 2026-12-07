@@ -23,14 +23,13 @@ import uk.co.iceconchy.aerowarptics.wellhead.WellheadTier;
  * strain as a white mark and the heading as a hollow one: a calm well with its heading in the red is one that is
  * going to run away, said while there is still time.
  *
- * <p>Plain vanilla drawing, deliberately small: where everything goes is {@link WellheadLayout}'s.
+ * <p>Deliberately small, in the machines' window ({@link AWScreenStyle}): where everything goes is
+ * {@link WellheadLayout}'s.
  */
 public class RiftWellheadScreen extends Screen {
 
     private static final int REFRESH_TICKS = 10;
 
-    private static final int BACK = 0xE0140A22;
-    private static final int EDGE = 0xFF6B4AA8;
     private static final int TEXT = 0xFFE6DCF7;
     private static final int DIM = 0xFF9A8DB5;
     private static final int CALM = 0xFF3FA7A0;
@@ -74,10 +73,10 @@ public class RiftWellheadScreen extends Screen {
     protected void init() {
         layout = WellheadLayout.in(width, height);
         int[] scram = layout.scramButton();
-        addRenderableWidget(Button.builder(AWLang.translate("gui.rift_wellhead.scram").component(),
+        addRenderableWidget(AWButton.builder(AWLang.translate("gui.rift_wellhead.scram").component(),
                 button -> order(ServerboundWellheadOrderPacket.Order.SCRAM)).bounds(scram[0], scram[1], scram[2], scram[3]).build());
         int[] at = layout.hatchButton();
-        hatch = addRenderableWidget(Button.builder(hatchLabel(),
+        hatch = addRenderableWidget(AWButton.builder(hatchLabel(),
                 button -> order(ServerboundWellheadOrderPacket.Order.HATCH)).bounds(at[0], at[1], at[2], at[3]).build());
     }
 
@@ -105,8 +104,9 @@ public class RiftWellheadScreen extends Screen {
     public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         // No blur and no dimming: a well is watched while it is run, and its frame is right behind the panel.
         int[] box = layout.panel();
-        graphics.fill(box[0] - 1, box[1] - 1, box[0] + box[2] + 1, box[1] + box[3] + 1, EDGE);
-        graphics.fill(box[0], box[1], box[0] + box[2], box[1] + box[3], BACK);
+        AWScreenStyle.windowAt(graphics, box[0] - 2, box[1] - 2, box[2] + 4, box[3] + 4);
+        int[] gauge = layout.gauge();
+        AWScreenStyle.inset(graphics, gauge[0] + 2, gauge[1] + 2, gauge[2] - 4, gauge[3] - 4);
     }
 
     @Override

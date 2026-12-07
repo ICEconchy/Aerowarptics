@@ -71,6 +71,79 @@ class WarpCostTest {
         }
     }
 
+    // ------------------------------------------------------------ price per block
+    //
+    // The report behind these: a Mk III console read "Max Range 120 km, Ship Range 55 km" on a hull of 59,
+    // and the same 55 km on one of 339. One price per block for every tier meant a full charge carried a
+    // Mk III 55 km and a Singularity 75 km whatever they weighed, so neither could ever use its range.
+
+    @Test
+    void everyShippedTierReachesItsWholeRangeWithAReferenceHull() {
+        for (RiftDriveTier tier : RiftDriveTier.values()) {
+            if (tier.creative()) {
+                continue;
+            }
+            WarpCost.Formula f = WarpCost.defaults(tier);
+            assertEquals(f.maximumDistance(), f.reach(0.0D), 1.0e-6D, tier + ": an empty hull falls short of the range");
+            assertEquals(f.maximumDistance(), f.reach(WarpCost.DEFAULT_MASS_REFERENCE), f.maximumDistance() * 1.0e-9D,
+                    tier + ": a hull of the reference mass falls short of the range");
+            // A hair inside the range: exactly on it, a reference hull's cost is one charge to the last bit,
+            // and which side of it the arithmetic lands is not a rule anybody should pin.
+            assertFalse(f.exceedsFullCharge(f.maximumDistance() * (1.0D - 1.0e-9D), WarpCost.DEFAULT_MASS_REFERENCE),
+                    tier + ": the rules refuse the full-range jump the reach allows");
+        }
+    }
+
+    @Test
+    void theReportedHullsNowReachTheirDrivesRange() {
+        WarpCost.Formula mkIII = WarpCost.defaults(RiftDriveTier.MK_III);
+        WarpCost.Formula singularity = WarpCost.defaults(RiftDriveTier.SINGULARITY);
+        assertEquals(120_000.0D, mkIII.reach(59.0D), 1.0e-6D);
+        assertEquals(120_000.0D, mkIII.reach(339.0D), 1.0e-6D);
+        assertEquals(2_000_000.0D, singularity.reach(67.0D), 1.0e-6D);
+    }
+
+    @Test
+    void aHullHeavierThanTheReferenceStillFallsShort() {
+        WarpCost.Formula mkIII = WarpCost.defaults(RiftDriveTier.MK_III);
+        double heavy = mkIII.reach(4.0D * WarpCost.DEFAULT_MASS_REFERENCE);
+        assertTrue(heavy > 0.0D && heavy < mkIII.maximumDistance(),
+                "mass must still cost range past the reference, or it costs nothing at all: " + heavy);
+    }
+
+    @Test
+    void theTiersThatAlreadyReachedTheirRangeKeepTheSharedPrice() {
+        assertEquals(WarpCost.DEFAULT_DISTANCE_MULTIPLIER,
+                WarpCost.defaults(RiftDriveTier.MK_I).distanceMultiplier(), 0.0D);
+        assertEquals(WarpCost.DEFAULT_DISTANCE_MULTIPLIER,
+                WarpCost.defaults(RiftDriveTier.MK_II).distanceMultiplier(), 0.0D);
+        assertTrue(WarpCost.defaults(RiftDriveTier.MK_III).distanceMultiplier() < WarpCost.DEFAULT_DISTANCE_MULTIPLIER);
+        assertTrue(WarpCost.defaults(RiftDriveTier.SINGULARITY).distanceMultiplier()
+                < WarpCost.defaults(RiftDriveTier.MK_III).distanceMultiplier(), "a longer range must be cheaper a block");
+    }
+
+    @Test
+    void thePricePerBlockIsNeverMoreThanTheServerSet() {
+        for (double range : new double[]{1.0D, 128.0D, 4_000.0D, 120_000.0D, 1.0e9D}) {
+            for (double efficiency : new double[]{0.01D, 0.5D, 1.0D, 3.2D, 100.0D}) {
+                double price = WarpCost.distancePrice(0.00004D, 0.20D, 0.15D, efficiency, range);
+                assertTrue(price <= 0.00004D && price >= 0.0D, range + " / " + efficiency + " priced at " + price);
+            }
+        }
+        assertEquals(0.0D, WarpCost.distancePrice(0.0D, 0.20D, 0.15D, 3.2D, 2_000_000.0D),
+                "a server that made distance free keeps it free");
+    }
+
+    @Test
+    void aTierThePriceCannotHelpKeepsTheSharedOne() {
+        // Fixed costs alone over a charge: no price per block makes the range reachable, and a price of
+        // nothing would be a free ride for every lighter hull.
+        assertEquals(0.00004D, WarpCost.distancePrice(0.00004D, 0.20D, 0.15D, 0.30D, 120_000.0D), 0.0D);
+        assertEquals(0.00004D, WarpCost.distancePrice(0.00004D, 0.20D, 0.15D, 3.2D, Double.POSITIVE_INFINITY), 0.0D,
+                "an unlimited range has no price to fit");
+        assertEquals(0.00004D, WarpCost.distancePrice(0.00004D, 0.20D, 0.15D, 3.2D, 0.0D), 0.0D);
+    }
+
     @Test
     void theUnclampedCostShowsHowFarOverACharge() {
         WarpCost.Formula mkI = formula(1.0D, 4_000.0D);

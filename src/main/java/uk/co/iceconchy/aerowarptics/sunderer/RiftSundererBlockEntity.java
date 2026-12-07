@@ -295,9 +295,15 @@ public class RiftSundererBlockEntity extends KineticBlockEntity {
         run(server);
     }
 
-    /** Once a second while it waits: what the goggles say, how brightly it is lit, and what a comparator reads. */
+    /**
+     * Once a second while it waits: what the goggles say, how brightly it is lit, and what a comparator reads.
+     *
+     * <p>The goggles get the whole survey, what is round about included, as a redstone edge does. With only the
+     * Sunderer's own checks they said "ready" a second after a pulse was refused for a tear nearby - the usual
+     * case being one just torn by the Sunderer beside it - so the pulse looked as though it had done nothing.
+     */
     private void idleSecond(ServerLevel level) {
-        SundererFailure now = SundererSurvey.own(level, this).failure();
+        SundererFailure now = SundererSurvey.full(level, this).failure();
         if (now != failure) {
             failure = now;
             sendData();

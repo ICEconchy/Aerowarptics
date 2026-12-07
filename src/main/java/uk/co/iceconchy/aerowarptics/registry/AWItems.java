@@ -261,6 +261,14 @@ public final class AWItems {
     public static final DeferredItem<BlockItem> BERTH =
             ITEMS.registerSimpleBlockItem("berth", AWBlocks.BERTH);
 
+    /** Not a plain block item: the stack remembers the drive it was bound to - see EmergencyButtonItem. */
+    public static final DeferredItem<uk.co.iceconchy.aerowarptics.button.EmergencyButtonItem> EMERGENCY_BUTTON =
+            ITEMS.register("emergency_button", () -> new uk.co.iceconchy.aerowarptics.button.EmergencyButtonItem(
+                    AWBlocks.EMERGENCY_BUTTON.get(), new Item.Properties()));
+
+    public static final DeferredItem<BlockItem> PEDESTAL_BUTTON =
+            ITEMS.registerSimpleBlockItem("pedestal_button", AWBlocks.PEDESTAL_BUTTON);
+
     public static final DeferredItem<BlockItem> SPATIAL_WAVE_DETECTOR =
             ITEMS.registerSimpleBlockItem("spatial_wave_detector", AWBlocks.SPATIAL_WAVE_DETECTOR);
 

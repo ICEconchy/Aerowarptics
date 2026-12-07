@@ -23,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * A lane's record, and the registry that finds one from each of its ends.
+ * A railhead's record, its links, and the registry that finds one from its track or its cell.
  */
 class RailLaneTest {
 
@@ -33,27 +33,90 @@ class RailLaneTest {
             ResourceKey.create(Registries.DIMENSION, ResourceLocation.withDefaultNamespace("the_nether"));
     private static final ResourceLocation TRACK = ResourceLocation.fromNamespaceAndPath("create", "track");
 
-    private static RailLane lane(UUID gate, UUID far, int slot) {
+    private static RailLane lane(UUID gate, int slot) {
         return RailLane.laid(gate, OVERWORLD, new BlockPos(2, 64, -1 - slot), new BlockPos(2, 64, 0), Direction.SOUTH,
-                slot, 160, TRACK, far);
+                slot, 160, TRACK);
+    }
+
+    /** A railhead into another gate, in the Nether. */
+    private static RailLane other(UUID gate, int slot) {
+        return RailLane.laid(gate, NETHER, new BlockPos(10, 40, 8), new BlockPos(10, 40, 7), Direction.NORTH, slot,
+                160, TRACK);
     }
 
     @Test
-    void aLaneSavesAndLoadsWhole() {
-        RailLane laid = lane(UUID.randomUUID(), UUID.randomUUID(), 3)
-                .withFarEnd(NETHER, new BlockPos(10, 40, 7), new BlockPos(10, 40, 8), Direction.SOUTH);
-        CompoundTag tag = laid.save();
-        assertEquals(laid, RailLane.load(tag));
+    void aLinkedRailheadSavesAndLoadsWhole() {
+        RailLane far = other(UUID.randomUUID(), 1);
+        RailLane linked = lane(UUID.randomUUID(), 3).linkedWith(far);
+        CompoundTag tag = linked.save();
+        assertEquals(linked, RailLane.load(tag));
         assertEquals(RailLaneState.READY, RailLane.load(tag).state());
+        assertTrue(RailLane.load(tag).ready());
+        RailLane lent = far.borrowed(linked.id());
+        assertEquals(lent, RailLane.load(lent.save()));
+    }
+
+    /** A link's far end is the linked railhead's own track, and a train comes out of it heading outwards. */
+    @Test
+    void aLinkComesOutOnTheOtherRailheadsOwnTrack() {
+        RailLane far = other(UUID.randomUUID(), 1);
+        RailLane linked = lane(UUID.randomUUID(), 0).linkedWith(far);
+        assertEquals(far.gate(), linked.far());
+        assertEquals(far.dimension(), linked.farDimension());
+        assertEquals(far.cell(), linked.farCell());
+        assertEquals(far.track(), linked.farStub());
+        assertEquals(far.heading().getOpposite(), linked.farHeading(), "out of the gate, not into it");
+        assertEquals(far.id(), linked.linkedTo());
+        assertEquals(far.id(), linked.partner());
+        assertTrue(linked.inLink());
     }
 
     @Test
-    void aReadyLaneWithoutAFarEndLoadsAsPending() {
-        CompoundTag tag = lane(UUID.randomUUID(), UUID.randomUUID(), 0).withState(RailLaneState.READY).save();
+    void unlinkingForgetsTheFarEndButNotTheRailhead() {
+        RailLane linked = lane(UUID.randomUUID(), 0).linkedWith(other(UUID.randomUUID(), 1));
+        RailLane alone = linked.unlinked();
+        assertNull(alone.far());
+        assertNull(alone.farStub());
+        assertNull(alone.linkedTo());
+        assertEquals(RailLaneState.NO_ROUTE, alone.state());
+        assertFalse(alone.ready());
+        assertFalse(alone.inLink());
+        assertEquals(linked.track(), alone.track(), "the railhead and its corridor stay");
+        assertEquals(linked.slot(), alone.slot());
+    }
+
+    @Test
+    void aReadyRailheadWithNoLinkLoadsStandingAlone() {
+        CompoundTag tag = lane(UUID.randomUUID(), 0).withState(RailLaneState.READY).save();
         RailLane loaded = RailLane.load(tag);
         assertNotNull(loaded);
-        assertEquals(RailLaneState.FAR_PENDING, loaded.state());
+        assertEquals(RailLaneState.NO_ROUTE, loaded.state());
         assertFalse(loaded.ready());
+    }
+
+    /** Saved before railheads, with a far stub laid: legacy, keeping the stub's place so it can be taken up once. */
+    @Test
+    void anOldLaneWithAFarStubLoadsAsLegacy() {
+        CompoundTag tag = lane(UUID.randomUUID(), 0).linkedWith(other(UUID.randomUUID(), 1)).save();
+        tag.remove("Railhead");
+        tag.remove("LinkedTo");
+        tag.putString("State", "ready");
+        RailLane loaded = RailLane.load(tag);
+        assertNotNull(loaded);
+        assertEquals(RailLaneState.LEGACY, loaded.state());
+        assertEquals(new BlockPos(10, 40, 8), loaded.farStub());
+        assertNull(loaded.linkedTo());
+        assertFalse(loaded.ready(), "no train is let into a lane still being migrated");
+    }
+
+    @Test
+    void anOldLaneWithNoFarEndLoadsAsARailheadStandingAlone() {
+        CompoundTag tag = lane(UUID.randomUUID(), 0).save();
+        tag.remove("Railhead");
+        tag.putString("State", "far_pending");
+        RailLane loaded = RailLane.load(tag);
+        assertNotNull(loaded);
+        assertEquals(RailLaneState.NO_ROUTE, loaded.state());
     }
 
     @Test
@@ -62,24 +125,10 @@ class RailLaneTest {
     }
 
     @Test
-    void reRoutingForgetsTheOldFarEnd() {
-        UUID other = UUID.randomUUID();
-        RailLane ready = lane(UUID.randomUUID(), UUID.randomUUID(), 0)
-                .withFarEnd(OVERWORLD, new BlockPos(1, 2, 3), new BlockPos(1, 2, 4), Direction.SOUTH);
-        RailLane turned = ready.routedTo(other);
-        assertEquals(other, turned.far());
-        assertNull(turned.farStub());
-        assertEquals(RailLaneState.FAR_PENDING, turned.state());
-        assertEquals(RailLaneState.NO_ROUTE, ready.routedTo(null).state());
-        assertEquals(ready.track(), turned.track(), "the near end and the corridor stay");
-        assertEquals(ready.slot(), turned.slot());
-    }
-
-    @Test
-    void aLaneJoinsItsTwoGatesEitherWayRound() {
+    void aLinkJoinsItsTwoGatesEitherWayRound() {
         UUID gate = UUID.randomUUID();
         UUID far = UUID.randomUUID();
-        RailLane lane = lane(gate, far, 0);
+        RailLane lane = lane(gate, 0).linkedWith(other(far, 1));
         assertTrue(lane.joins(gate, far));
         assertTrue(lane.joins(far, gate));
         assertFalse(lane.joins(gate, UUID.randomUUID()));
@@ -87,30 +136,18 @@ class RailLaneTest {
     }
 
     @Test
-    void theRegistryFindsALaneFromEitherTrack() {
+    void theRegistryFindsARailheadFromItsTrack() {
         RailLaneRegistry registry = new RailLaneRegistry();
         UUID gate = UUID.randomUUID();
-        UUID far = UUID.randomUUID();
-        RailLane laid = lane(gate, far, 0);
+        RailLane laid = lane(gate, 0);
         registry.put(laid);
         assertEquals(laid, registry.atTrack(OVERWORLD, laid.track()));
+        assertEquals(laid, registry.railheadAt(OVERWORLD, laid.track()));
         assertNull(registry.atTrack(NETHER, laid.track()), "the same block in another dimension is another place");
         assertEquals(List.of(laid), registry.ownedBy(gate));
-        assertEquals(List.of(laid), registry.comingOutOf(far));
         assertEquals(laid, registry.inSlot(0));
         assertEquals(Set.of(0), registry.usedSlots());
-
-        RailLane ready = laid.withFarEnd(NETHER, new BlockPos(9, 9, 9), new BlockPos(9, 9, 10), Direction.SOUTH);
-        registry.put(ready);
-        assertEquals(ready, registry.atTrack(NETHER, new BlockPos(9, 9, 10)));
         assertEquals(Set.of(new BlockPos(2, 64, 0)), registry.laneCells(gate));
-        assertEquals(Set.of(new BlockPos(9, 9, 9)), registry.laneCells(far));
-
-        UUID elsewhere = UUID.randomUUID();
-        registry.put(ready.routedTo(elsewhere));
-        assertNull(registry.atTrack(NETHER, new BlockPos(9, 9, 10)), "the old stub is forgotten when re-routed");
-        assertTrue(registry.comingOutOf(far).isEmpty());
-        assertEquals(1, registry.comingOutOf(elsewhere).size());
 
         registry.remove(laid.id());
         assertNull(registry.atTrack(OVERWORLD, laid.track()));
@@ -118,25 +155,51 @@ class RailLaneTest {
         assertTrue(registry.usedSlots().isEmpty(), "a freed slot is free");
     }
 
-    /** A gate's cells are its own lanes' and those laid out of it - only once laid. */
+    /**
+     * A railhead lent to a link leads into the borrowing railhead's corridor, at its east end - for its track and for
+     * its cell - while the railhead itself is still found as its own.
+     */
     @Test
-    void aFarCellCountsOnlyOnceLaid() {
+    void aLentRailheadLeadsIntoTheCorridorThatBorrowedIt() {
         RailLaneRegistry registry = new RailLaneRegistry();
         UUID gate = UUID.randomUUID();
         UUID far = UUID.randomUUID();
-        RailLane pending = lane(gate, far, 0);
-        registry.put(pending);
-        assertTrue(registry.laneCells(far).isEmpty());
-        registry.put(pending.withFarEnd(OVERWORLD, new BlockPos(5, 5, 5), new BlockPos(5, 5, 6), Direction.SOUTH)
-                .withState(RailLaneState.FAR_BLOCKED));
-        assertTrue(registry.laneCells(far).isEmpty());
+        RailLane lent = other(far, 1);
+        RailLane owner = lane(gate, 0).linkedWith(lent);
+        registry.put(owner);
+        registry.put(lent.borrowed(owner.id()));
+
+        assertEquals(owner, registry.atTrack(NETHER, lent.track()));
+        assertEquals(lent.id(), registry.railheadAt(NETHER, lent.track()).id());
+        RailLaneRegistry.End end = registry.atCell(NETHER, lent.cell());
+        assertNotNull(end);
+        assertEquals(owner, end.lane());
+        assertFalse(end.nearEnd(), "a train going in there comes into the corridor at its east end");
+        RailLaneRegistry.End own = registry.atCell(OVERWORLD, owner.cell());
+        assertNotNull(own);
+        assertTrue(own.nearEnd());
+        assertEquals(List.of(owner), registry.comingOutOf(far));
+        assertEquals(Set.of(lent.cell()), registry.laneCells(far), "the far gate's cells are its own railhead's");
+    }
+
+    /** Only a legacy lane's stub is a track of that lane: a link's far track is the other railhead's own. */
+    @Test
+    void onlyALegacyStubIsIndexedAsAFarTrack() {
+        RailLaneRegistry registry = new RailLaneRegistry();
+        RailLane far = other(UUID.randomUUID(), 1);
+        RailLane linked = lane(UUID.randomUUID(), 0).linkedWith(far);
+        registry.put(linked);
+        assertNull(registry.atTrack(NETHER, far.track()), "the linked railhead is not registered, so nothing is there");
+        registry.put(linked.withState(RailLaneState.LEGACY));
+        assertEquals(linked.id(), registry.atTrack(NETHER, far.track()).id());
+        assertTrue(registry.laneCells(far.gate()).contains(far.cell()), "a legacy stub's cell is kept a lane cell");
     }
 
     @Test
     void theRegistrySavesAndLoadsItsLanesAndWhatItOwes() throws Exception {
         RailLaneRegistry registry = new RailLaneRegistry();
-        RailLane one = lane(UUID.randomUUID(), UUID.randomUUID(), 0);
-        RailLane two = lane(UUID.randomUUID(), null, 1);
+        RailLane one = lane(UUID.randomUUID(), 0);
+        RailLane two = other(UUID.randomUUID(), 1);
         registry.put(one);
         registry.put(two);
         RailLaneRegistry.Cleanup owed = new RailLaneRegistry.Cleanup(NETHER, new BlockPos(1, 2, 3), new BlockPos(1, 2, 2));

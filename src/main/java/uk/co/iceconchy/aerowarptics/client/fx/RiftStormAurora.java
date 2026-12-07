@@ -1,7 +1,6 @@
 package uk.co.iceconchy.aerowarptics.client.fx;
 
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.util.Mth;
 import net.neoforged.api.distmarker.Dist;
@@ -79,7 +78,7 @@ final class RiftStormAurora {
         float radius = SkyFrame.radius(REACH);
         Matrix4f view = SkyFrame.view(event);
 
-        MultiBufferSource.BufferSource buffers = Minecraft.getInstance().renderBuffers().bufferSource();
+        MultiBufferSource.BufferSource buffers = AfterShaders.buffers();
         VertexConsumer buffer = buffers.getBuffer(AWRenderTypes.RIFT_AURORA);
         float[] hem = new float[3];
         float[] mid = new float[3];

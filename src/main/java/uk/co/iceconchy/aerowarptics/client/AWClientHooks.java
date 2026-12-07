@@ -266,6 +266,13 @@ public final class AWClientHooks {
         }
     }
 
+    /** A Rift Collar's client tick: the motes from its cage and the guide to where stabilisers go. */
+    public static void tickWellhead(uk.co.iceconchy.aerowarptics.wellhead.RiftCollarBlockEntity collar) {
+        if (client()) {
+            ClientRuntime.tickWellhead(collar);
+        }
+    }
+
     /** The Collapse Cradle panel this player has open, as the server last saw it. */
     public static void acceptCradlePanel(uk.co.iceconchy.aerowarptics.collapse.CradlePanel panel) {
         if (client()) {

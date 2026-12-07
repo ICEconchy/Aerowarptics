@@ -202,7 +202,7 @@ class MixinTargetTest {
                                 if (argument) {
                                     problems.addAll(checkArgument(where, injector, handler, callDesc));
                                 } else if (wraps) {
-                                    problems.addAll(checkWrap(where, handler, invoke));
+                                    problems.addAll(checkWrap(where, handler, invoke, method));
                                 } else if (!Type.getReturnType(callDesc).equals(handlerArgs[0])) {
                                     problems.add(where + ": the call returns a different type from the one the handler takes");
                                 }
@@ -247,16 +247,36 @@ class MixinTargetTest {
     }
 
     /** A @WrapOperation of an instance call takes the receiver, the call's arguments, then the Operation. */
-    private static List<String> checkWrap(String where, MethodNode handler, String invoke) {
+    private static List<String> checkWrap(String where, MethodNode handler, String invoke, MethodNode target) {
         List<String> problems = new ArrayList<>();
         Type owner = Type.getType(invoke.substring(0, invoke.indexOf(';') + 1));
         String callDesc = invoke.substring(invoke.indexOf('('));
         Type[] callArgs = Type.getArgumentTypes(callDesc);
         Type[] handlerArgs = Type.getArgumentTypes(handler.desc);
-        if (handlerArgs.length != callArgs.length + 2 || !handlerArgs[0].equals(owner)
-                || !handlerArgs[handlerArgs.length - 1].getDescriptor().equals(OPERATION)) {
+        int operationAt = callArgs.length + 1;
+        if (handlerArgs.length < callArgs.length + 2 || !handlerArgs[0].equals(owner)
+                || !handlerArgs[operationAt].getDescriptor().equals(OPERATION)) {
             problems.add(where + ": a wrap of " + invoke + " must take (" + owner + ", its arguments, Operation)");
             return problems;
+        }
+        // Anything after the Operation must be a @Local capture of one of the target's arguments.
+        Type[] targetArgs = Type.getArgumentTypes(target.desc);
+        for (int index = operationAt + 1; index < handlerArgs.length; index++) {
+            boolean captured = false;
+            for (List<AnnotationNode> list : new List[] {handler.visibleParameterAnnotations == null ? null
+                    : (handler.visibleParameterAnnotations[index] == null ? null
+                    : handler.visibleParameterAnnotations[index]),
+                    handler.invisibleParameterAnnotations == null ? null
+                    : handler.invisibleParameterAnnotations[index]}) {
+                if (list != null && list.stream().anyMatch(a -> a.desc.equals(LOCAL))) {
+                    captured = true;
+                }
+            }
+            long matching = Stream.of(targetArgs).filter(handlerArgs[index]::equals).count();
+            if (!captured || matching != 1) {
+                problems.add(where + ": parameter " + index + " after the Operation must be a @Local capture of"
+                        + " an argument whose type the target has exactly once");
+            }
         }
         for (int i = 0; i < callArgs.length; i++) {
             if (!handlerArgs[i + 1].equals(callArgs[i])) {

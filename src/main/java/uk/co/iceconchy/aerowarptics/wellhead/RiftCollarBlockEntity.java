@@ -131,14 +131,38 @@ public class RiftCollarBlockEntity extends KineticBlockEntity {
 
         @Override
         public FluidStack drain(FluidStack resource, FluidAction action) {
-            return tank.drain(resource, action);
+            return drawn(tank.drain(resource, action), action);
         }
 
         @Override
         public FluidStack drain(int most, FluidAction action) {
-            return tank.drain(most, action);
+            return drawn(tank.drain(most, action), action);
+        }
+
+        private FluidStack drawn(FluidStack taken, FluidAction action) {
+            if (action.execute()) {
+                drawnThisSecond += taken.getAmount();
+            }
+            return taken;
         }
     };
+
+    /** Block event: a fed item has gone in. Its parameter is the item's id, shifted, and how many (up to four). */
+    public static final int FED_EVENT = 7;
+    private static final int MOST_FED_SHOWN = 4;
+    /** The most fed items a client draws falling at once in one well. */
+    private static final int MOST_FALLING = 12;
+
+    /** Drawn off through a tap since the last second's look; whether any was, as sent; the tank as last sent. */
+    private int drawnThisSecond;
+    private boolean drawing;
+    private int syncedTank = -1;
+
+    /** A fed item a client is drawing on its way into the tear. Client only. */
+    public record Fed(ItemStack stack, long started, double phase) {
+    }
+
+    private final List<Fed> falling = new ArrayList<>();
 
     /** What a funnel finds: a slot that is always empty, and takes only what the well digests. */
     private final IItemHandler hatch = new IItemHandler() {
@@ -196,6 +220,13 @@ public class RiftCollarBlockEntity extends KineticBlockEntity {
     private double cageShare;
     private int needed;
 
+    /**
+     * Whether the collar is turned fast enough to damp at all, so the stabilisers round it are doing something;
+     * and the reach it counts them by. Both sent, for a stabiliser's goggles and the motes and guide a client draws.
+     */
+    private boolean steadying;
+    private int stabiliserReach = 8;
+
     /** Shut from the panel: the hatch takes nothing until it is opened again. Not a scram - nothing is thrown away. */
     private boolean hatchShut;
 
@@ -229,6 +260,67 @@ public class RiftCollarBlockEntity extends KineticBlockEntity {
     @Nullable
     public WellheadTier tier() {
         return WellheadTier.ofRadius(radius);
+    }
+
+    // ------------------------------------------------------------------ the cage
+
+    /** Whether the well is formed and turned fast enough for its stabilisers to damp anything. */
+    public boolean steadying() {
+        return isFormed() && steadying;
+    }
+
+    /** How far from the fissure a stabiliser is counted: the server's config there, what it was sent here. */
+    public int stabiliserReach() {
+        return level != null && !level.isClientSide ? AWConfig.WELLHEAD_STABILISER_REACH.get() : stabiliserReach;
+    }
+
+    /** Switched-on stabilisers that make a full cage for this well, as last worked out (or sent). */
+    public int stabilisersNeeded() {
+        return needed;
+    }
+
+    /** Switched-on stabilisers it counted at the last look (or as sent). */
+    public int stabilisersCounted() {
+        return stabilisers;
+    }
+
+    /**
+     * The formed well whose cage a stabiliser at this position stands in, or {@code null}. By the rule the collar
+     * counts by - {@link CradleRing#steadies} from the fissure, at the collar's reach - so a stabiliser never says
+     * it is counted when it is not. A turning well is preferred over one standing still. Read from the chunks
+     * already loaded round the stabiliser, never loading one: asked twice a second by every stabiliser near one.
+     */
+    @Nullable
+    public static RiftCollarBlockEntity steadiedFrom(@Nullable net.minecraft.world.level.Level level, BlockPos stabiliser) {
+        if (level == null) {
+            return null;
+        }
+        int reach = AWConfig.WELLHEAD_STABILISER_REACH.get();
+        // The collar stands up to a frame's radius off its fissure, so look that much further for it.
+        int look = reach + WellheadStructure.MAX_RADIUS;
+        RiftCollarBlockEntity found = null;
+        for (int cx = (stabiliser.getX() - look) >> 4; cx <= (stabiliser.getX() + look) >> 4; cx++) {
+            for (int cz = (stabiliser.getZ() - look) >> 4; cz <= (stabiliser.getZ() + look) >> 4; cz++) {
+                net.minecraft.world.level.chunk.LevelChunk chunk = level.getChunkSource().getChunkNow(cx, cz);
+                if (chunk == null) {
+                    continue;
+                }
+                for (net.minecraft.world.level.block.entity.BlockEntity blockEntity : chunk.getBlockEntities().values()) {
+                    if (!(blockEntity instanceof RiftCollarBlockEntity collar) || collar.isRemoved() || !collar.isFormed()) {
+                        continue;
+                    }
+                    BlockPos centre = collar.centre();
+                    if (CradleRing.steadies(stabiliser.getX() - centre.getX(), stabiliser.getY() - centre.getY(),
+                            stabiliser.getZ() - centre.getZ(), reach)) {
+                        if (collar.steadying()) {
+                            return collar;
+                        }
+                        found = collar;
+                    }
+                }
+            }
+        }
+        return found;
     }
 
     /** Called by {@link WellheadAssembly} alone, as a frame forms or comes apart. */
@@ -429,7 +521,46 @@ public class RiftCollarBlockEntity extends KineticBlockEntity {
             return;
         }
         reactor.feed((double) recipe.essence() * count, recipe.strain());
+        if (level != null && !level.isClientSide) {
+            // One event however many went in: the level sends a block event only once a tick for the same numbers.
+            int shown = Math.min(MOST_FED_SHOWN, count);
+            level.blockEvent(worldPosition, getBlockState().getBlock(), FED_EVENT,
+                    (net.minecraft.world.item.Item.getId(stack.getItem()) << 3) | shown);
+        }
         setChanged();
+    }
+
+    /** Answers a block event: on the server to say it is to be sent, on a client to start a fed item falling. */
+    @Override
+    public boolean triggerEvent(int id, int param) {
+        if (id != FED_EVENT) {
+            return super.triggerEvent(id, param);
+        }
+        if (level != null && level.isClientSide && isFormed()) {
+            ItemStack stack = new ItemStack(net.minecraft.world.item.Item.byId(param >>> 3));
+            int count = param & 7;
+            long now = level.getGameTime();
+            for (int each = 0; each < count; each++) {
+                if (falling.size() >= MOST_FALLING) {
+                    falling.remove(0);
+                }
+                // Each sinks into the hatch first (WellheadWorks.enter), so its fall inside starts that much later.
+                // Several fed together start a little apart in time and round the spiral, so they part.
+                falling.add(new Fed(stack, now + WellheadWorks.ENTER_TICKS + each * 4L,
+                        level.random.nextDouble() * Math.PI * 2.0D));
+            }
+        }
+        return true;
+    }
+
+    /** What a client is drawing falling into the tear. Client only; trimmed by {@code WellheadWorksView}. */
+    public List<Fed> falling() {
+        return falling;
+    }
+
+    /** Whether essence is being drawn off through a tap, as last sent. */
+    public boolean drawing() {
+        return drawing;
     }
 
     // ------------------------------------------------------------------ redstone
@@ -572,6 +703,10 @@ public class RiftCollarBlockEntity extends KineticBlockEntity {
         if (graceTicks > 0) {
             graceTicks--;
         }
+        if (level != null && level.isClientSide) {
+            uk.co.iceconchy.aerowarptics.client.AWClientHooks.tickWellhead(this);
+            return;
+        }
         if (!(level instanceof ServerLevel server) || ++secondTimer < 20) {
             return;
         }
@@ -596,8 +731,15 @@ public class RiftCollarBlockEntity extends KineticBlockEntity {
             return;
         }
         tellComparators(false);
-        if (Math.abs(reactor.strain() - syncedStrain) >= 0.01D) {
+        // The pool on the chamber floor and the streams to the taps are drawn from what is sent: a tank that has
+        // moved a sixty-fourth, or a tap that has started or stopped drawing, says so.
+        boolean nowDrawing = drawnThisSecond > 0;
+        drawnThisSecond = 0;
+        boolean tankMoved = Math.abs(tank.getFluidAmount() - syncedTank) >= Math.max(1, tank.getCapacity() / 64);
+        if (Math.abs(reactor.strain() - syncedStrain) >= 0.01D || nowDrawing != drawing || tankMoved) {
             syncedStrain = reactor.strain();
+            drawing = nowDrawing;
+            syncedTank = tank.getFluidAmount();
             sendData();
         }
     }
@@ -622,6 +764,7 @@ public class RiftCollarBlockEntity extends KineticBlockEntity {
                 SpatialStabiliserBlock.switchedOn(server.getBlockState(centre.offset(dx, dy, dz))))) {
             cage.add(new double[]{offset[0], offset[1], offset[2]});
         }
+        int countedBefore = stabilisers;
         stabilisers = cage.size();
         imbalance = CollapseInstability.imbalance(cage, reach);
         storm = RiftStorm.ragingOver(server);
@@ -630,9 +773,19 @@ public class RiftCollarBlockEntity extends KineticBlockEntity {
                 minimum * 2.0D, stabilisers, AWConfig.WELLHEAD_STABILISERS.get(tier).get(), imbalance, storm,
                 tolerance(fissure), tank.getCapacity() - tank.getFluidAmount(), false, graceTicks > 0);
         WellheadReactor.Settings settings = settings(tier);
+        int neededBefore = needed;
+        boolean steadyingBefore = steadying;
+        int reachBefore = stabiliserReach;
         needed = conditions.needed();
         speedShare = WellheadReactor.speedShare(conditions);
         cageShare = WellheadReactor.cage(conditions, settings);
+        steadying = speedShare > 0.0D;
+        stabiliserReach = reach;
+        // A well left idle changes no strain, which is otherwise what sends it: a cage that changes says so itself.
+        if (needed != neededBefore || stabilisers != countedBefore || steadying != steadyingBefore
+                || stabiliserReach != reachBefore) {
+            sendData();
+        }
         WellheadReactor.Band before = reactor.band();
         WellheadReactor.Step step = reactor.step(conditions, settings);
         heading = reactor.heading(conditions, settings, HEADING_SECONDS);
@@ -761,6 +914,10 @@ public class RiftCollarBlockEntity extends KineticBlockEntity {
             tag.putDouble("Imbalance", imbalance);
             tag.putDouble("Heading", heading);
             tag.putBoolean("Storm", storm);
+            tag.putInt("Needed", needed);
+            tag.putBoolean("Steadying", steadying);
+            tag.putInt("StabiliserReach", stabiliserReach);
+            tag.putBoolean("Drawing", drawing);
         }
     }
 
@@ -792,6 +949,10 @@ public class RiftCollarBlockEntity extends KineticBlockEntity {
             imbalance = tag.getDouble("Imbalance");
             heading = tag.getDouble("Heading");
             storm = tag.getBoolean("Storm");
+            needed = tag.getInt("Needed");
+            steadying = tag.getBoolean("Steadying");
+            stabiliserReach = tag.contains("StabiliserReach") ? tag.getInt("StabiliserReach") : stabiliserReach;
+            drawing = tag.getBoolean("Drawing");
         }
     }
 
@@ -846,6 +1007,10 @@ public class RiftCollarBlockEntity extends KineticBlockEntity {
                     .style(bandColour(WellheadReactor.Band.of(heading))).forGoggles(tooltip, 1);
             AWLang.translate("gui.rift_collar.cage", stabilisers, (int) Math.round(reactor.integrity() * 100.0D))
                     .style(ChatFormatting.GRAY).forGoggles(tooltip, 1);
+            if (needed > stabilisers) {
+                AWLang.translate("gui.rift_collar.cage_short", needed - stabilisers)
+                        .style(ChatFormatting.DARK_GRAY).forGoggles(tooltip, 1);
+            }
             AWLang.translate("gui.rift_collar.tank", AWLang.count(tank.getFluidAmount()), AWLang.count(tank.getCapacity()))
                     .style(ChatFormatting.LIGHT_PURPLE).forGoggles(tooltip, 1);
             AWLang.translate("gui.rift_collar.gullet", AWLang.count(reactor.matter()))

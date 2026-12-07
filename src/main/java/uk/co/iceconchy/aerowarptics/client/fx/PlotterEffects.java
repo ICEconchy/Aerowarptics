@@ -70,6 +70,19 @@ public final class PlotterEffects {
     private PlotterEffects() {
     }
 
+    /**
+     * Forgets every plotter, for a client whose world has just been replaced. Without it a plotter watched on a
+     * server was still in the table when the player opened another world, and drew its dock there.
+     */
+    public static void clear() {
+        for (Watch watch : LIVE.values()) {
+            if (watch.hum != null) {
+                Minecraft.getInstance().getSoundManager().stop(watch.hum);
+            }
+        }
+        LIVE.clear();
+    }
+
     /** From the plotter's client tick. */
     public static void tick(RiftPlotterBlockEntity plotter) {
         if (!(plotter.getLevel() instanceof ClientLevel level)) {
@@ -252,7 +265,10 @@ public final class PlotterEffects {
         while (entries.hasNext()) {
             Map.Entry<RiftPlotterBlockEntity, Watch> entry = entries.next();
             RiftPlotterBlockEntity plotter = entry.getKey();
-            if (plotter.isRemoved() || gameTime - entry.getValue().seenAt > SEEN_GRACE_TICKS) {
+            // Another level's clock may run behind this one's - a new world's always does - so a plotter left in the
+            // last world is told by its level, and one seen "in the future" is as stale as one seen long ago.
+            if (plotter == null || plotter.isRemoved() || plotter.getLevel() != level
+                    || Math.abs(gameTime - entry.getValue().seenAt) > SEEN_GRACE_TICKS) {
                 if (entry.getValue().hum != null) {
                     minecraft.getSoundManager().stop(entry.getValue().hum);
                 }

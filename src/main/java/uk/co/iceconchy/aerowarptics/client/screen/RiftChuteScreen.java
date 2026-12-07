@@ -92,12 +92,12 @@ public class RiftChuteScreen extends AbstractSimiScreen {
     protected void init() {
         setWindowSize(AWLayouts.CHUTE_WIDTH, AWLayouts.CHUTE_HEIGHT);
         super.init();
-        guiLeft = AWLayout.anchor(width, AWLayouts.CHUTE_WIDTH, guiLeft);
-        guiTop = AWLayout.anchor(height, AWLayouts.CHUTE_HEIGHT, guiTop);
+        guiLeft = AWLayout.anchorWindow(width, AWLayouts.CHUTE_WIDTH, guiLeft);
+        guiTop = AWLayout.anchorWindow(height, AWLayouts.CHUTE_HEIGHT, guiTop);
         clearWidgets();
 
         Rect name = LAYOUT.name();
-        nameBox = new EditBox(font, guiLeft + name.x(), guiTop + name.y(), name.width(), name.height(),
+        nameBox = new AWEditBox(font, guiLeft + name.x(), guiTop + name.y(), name.width(), name.height(),
                 AWLang.translate("gui.rift_chute.name").component());
         nameBox.setMaxLength(48);
         nameBox.setValue(data.name());
@@ -106,12 +106,12 @@ public class RiftChuteScreen extends AbstractSimiScreen {
         addRenderableWidget(nameBox);
 
         Rect bind = LAYOUT.bind();
-        bindButton = Button.builder(Component.empty(), b -> onBind())
+        bindButton = AWButton.builder(Component.empty(), b -> onBind())
                 .bounds(guiLeft + bind.x(), guiTop + bind.y(), bind.width(), bind.height())
                 .build();
 
         Rect access = LAYOUT.access();
-        accessButton = Button.builder(Component.empty(), b -> {
+        accessButton = AWButton.builder(Component.empty(), b -> {
             commitName();
             PacketDistributor.sendToServer(ServerboundChutePacket.cycleAccess(data.chutePos()));
             playClick(1.1F);
@@ -250,7 +250,7 @@ public class RiftChuteScreen extends AbstractSimiScreen {
             boolean isPartner = chute.id().equals(data.partner());
 
             if (isSelected) {
-                graphics.fill(left - AWLayout.INSET, y, left + list.width() - AWLayout.INSET,
+                AWScreenStyle.row(graphics, left - AWLayout.INSET, y, left + list.width() - AWLayout.INSET,
                         y + AWLayout.ROW, AWScreenStyle.TRACK);
             }
             // The bound partner is marked in the list itself, not only in the detail panel. Without

@@ -100,7 +100,7 @@ public class StationScreen extends CouplerScreen {
     }
 
     private Button button(Rect rect, Component label, Button.OnPress press) {
-        Button button = Button.builder(label, press)
+        Button button = AWButton.builder(label, press)
                 .bounds(guiLeft + rect.x(), guiTop + rect.y(), rect.width(), rect.height()).build();
         addRenderableWidget(button);
         return button;

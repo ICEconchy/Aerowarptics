@@ -426,6 +426,11 @@ final class ClientRuntime {
             double tremble = Math.sin(time * 0.9D) * 0.6D + Math.sin(time * 2.3D + 1.7D) * 0.4D;
             radius *= 1.0D + (0.04D + 0.22D * urgency) * tremble;
         }
+        if (fissure.isHarnessed() && minecraft.level != null) {
+            // Held in a well: it breathes while the well idles and trembles as it strains - WellheadWorksView.
+            radius *= uk.co.iceconchy.aerowarptics.client.fx.WellheadWorksView.tearScale(minecraft.level,
+                    fissure.harnessedBy(), minecraft.level.getGameTime() + holder % 97L);
+        }
         // A fissure is an open wound hanging over the ground it tore through, so it strikes it - unlike
         // a chute above. See RiftEffectManager.ActiveRift.groundStrikes.
         RiftEffectManager.hold(holder, centre, toViewer.normalize(), radius, radius,
@@ -551,6 +556,18 @@ final class ClientRuntime {
         uk.co.iceconchy.aerowarptics.client.fx.CollapseSpectacle.watch(cradle);
         uk.co.iceconchy.aerowarptics.client.fx.CradleEffects.tick(cradle);
         uk.co.iceconchy.aerowarptics.client.fx.CradleLinks.tick(cradle);
+    }
+
+    /**
+     * A Rift Wellhead's cage, followed from its collar's client tick - see {@link
+     * uk.co.iceconchy.aerowarptics.client.fx.WellheadCageView}. A wellhead never forms aboard a ship.
+     */
+    static void tickWellhead(uk.co.iceconchy.aerowarptics.wellhead.RiftCollarBlockEntity collar) {
+        if (!inTheWorld(collar) || dev.ryanhcode.sable.Sable.HELPER.isInPlotGrid(collar)) {
+            return;
+        }
+        uk.co.iceconchy.aerowarptics.client.fx.WellheadCageView.tick(collar);
+        uk.co.iceconchy.aerowarptics.client.fx.WellheadWorksView.tick(collar);
     }
 
     /** A cradle this client was watching has just collapsed. */

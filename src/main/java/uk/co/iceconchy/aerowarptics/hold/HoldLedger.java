@@ -254,6 +254,24 @@ public class HoldLedger extends SavedData {
         }
     }
 
+    /**
+     * Forgets what this ledger knows of {@code ship} in {@code dimension} only: its holds there, and its
+     * record if that still places it there.
+     *
+     * <p>For a ship removed from one level that may already be in another under the same UUID - which is how
+     * Dimensional Sable 1.1.0 moves one. It loads the vessel in the destination before it removes the
+     * original, so by the time the source hears of the removal the record already says where the ship went,
+     * and forgetting the UUID outright would throw that away.
+     */
+    public void forgetShipIn(UUID ship, ResourceKey<Level> dimension) {
+        ShipRecord record = ships.get(ship);
+        boolean changed = record != null && record.dimension().equals(dimension) && ships.remove(ship) != null;
+        changed |= holds.values().removeIf(hold -> hold.ship().equals(ship) && hold.dimension().equals(dimension));
+        if (changed) {
+            setDirty();
+        }
+    }
+
     public List<ShipRecord> ships() {
         return List.copyOf(ships.values());
     }

@@ -33,7 +33,7 @@ public final class FleetFolds {
     public static void arrived(ServerLevel level, FoldOrder order, @Nullable RiftCouplerBlockEntity coupler,
                                Airship ship, boolean echo) {
         List<UUID> crew = new ArrayList<>();
-        for (ServerPlayer player : ship.crew()) {
+        for (ServerPlayer player : ship.vesselCrew()) {
             crew.add(player.getUUID());
         }
         BlockPos at = coupler == null ? BlockPos.ZERO : coupler.getBlockPos();

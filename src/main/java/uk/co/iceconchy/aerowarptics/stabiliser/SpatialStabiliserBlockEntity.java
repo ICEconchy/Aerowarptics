@@ -18,6 +18,7 @@ import uk.co.iceconchy.aerowarptics.drive.DriveAssembly;
 import uk.co.iceconchy.aerowarptics.drive.RiftDriveBlockEntity;
 import uk.co.iceconchy.aerowarptics.registry.AWBlockEntities;
 import uk.co.iceconchy.aerowarptics.util.AWLang;
+import uk.co.iceconchy.aerowarptics.wellhead.RiftCollarBlockEntity;
 
 import java.util.List;
 import java.util.UUID;
@@ -51,6 +52,10 @@ import java.util.UUID;
  * stabiliser within its reach, and asks nothing else of one. A cradle never stands on a ship, so the two jobs
  * never meet: with no ship to cushion, the stabiliser looks for a cradle it stands round ({@link #atACradle}),
  * and its goggles say that instead of naming a drive it was never meant to be beside.
+ *
+ * <p>Its third is the same job round a Rift Wellhead: the collar counts every switched-on stabiliser within its
+ * reach of the fissure, and one that is counted says so - {@code WELL_STEADYING} while the collar turns fast enough
+ * to damp, {@code WELL_ATTENDING} while it does not. It said "not linked" there once, while the well was counting it.
  */
 public class SpatialStabiliserBlockEntity extends SmartBlockEntity implements IHaveGoggleInformation {
 
@@ -176,18 +181,24 @@ public class SpatialStabiliserBlockEntity extends SmartBlockEntity implements IH
     }
 
     /**
-     * What a stabiliser with no ship to cushion is doing instead, if it stands in a Collapse Cradle's ring: being
-     * switched on there is all the cradle asks of it, so it is at work, not at fault.
+     * What a stabiliser with no ship to cushion is doing instead, if it stands in a Collapse Cradle's ring or a Rift
+     * Wellhead's cage: being switched on there is all either asks of it, so it is at work, not at fault. A cradle
+     * is asked first; a stabiliser in reach of both is counted by both, and says the one it was built for first.
      *
-     * <p>Looked for twice a second rather than every tick. The cradle is found among the block entities of the
+     * <p>Looked for twice a second rather than every tick. Each machine is found among the block entities of the
      * chunks round this one, and nothing about where either stands changes faster than a player can build.
      */
     private StabiliserStatus atACradle(StabiliserStatus otherwise) {
         if (--cradleLookIn <= 0) {
             cradleLookIn = CRADLE_LOOK_INTERVAL;
             CollapseCradleBlockEntity cradle = CollapseCradleBlockEntity.steadiedFrom(level, worldPosition);
-            atCradle = cradle == null ? null
-                    : cradle.running() ? StabiliserStatus.STEADYING : StabiliserStatus.ATTENDING;
+            if (cradle != null) {
+                atCradle = cradle.running() ? StabiliserStatus.STEADYING : StabiliserStatus.ATTENDING;
+            } else {
+                RiftCollarBlockEntity collar = RiftCollarBlockEntity.steadiedFrom(level, worldPosition);
+                atCradle = collar == null ? null
+                        : collar.steadying() ? StabiliserStatus.WELL_STEADYING : StabiliserStatus.WELL_ATTENDING;
+            }
         }
         return atCradle == null ? otherwise : atCradle;
     }

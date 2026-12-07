@@ -34,6 +34,7 @@ import uk.co.iceconchy.aerowarptics.client.render.WarpAnchorRenderer;
 import net.neoforged.neoforge.registries.DeferredItem;
 import uk.co.iceconchy.aerowarptics.client.render.GeoBlockItemRenderer;
 import uk.co.iceconchy.aerowarptics.registry.AWBlockEntities;
+import uk.co.iceconchy.aerowarptics.registry.AWBlocks;
 import uk.co.iceconchy.aerowarptics.registry.AWItems;
 import uk.co.iceconchy.aerowarptics.registry.AWFluids;
 import uk.co.iceconchy.aerowarptics.registry.AWParticles;
@@ -69,6 +70,11 @@ public final class AWClientSetup {
                 context -> new uk.co.iceconchy.aerowarptics.client.render.RiftPlotterRenderer());
         event.registerBlockEntityRenderer(AWBlockEntities.RIFT_WARD.get(),
                 context -> new uk.co.iceconchy.aerowarptics.client.render.RiftWardRenderer());
+        event.registerBlockEntityRenderer(AWBlockEntities.EMERGENCY_BUTTON.get(),
+                context -> new uk.co.iceconchy.aerowarptics.client.render.EmergencyButtonRenderer());
+        // Create's own renderer, which is what draws a Redstone Link's frequency items and their boxes.
+        event.registerBlockEntityRenderer(AWBlockEntities.PEDESTAL_BUTTON.get(),
+                com.simibubi.create.foundation.blockEntity.renderer.SmartBlockEntityRenderer::new);
         // A thrown Rift Pearl is drawn as its own item sprite, the way vanilla draws a thrown ender pearl.
         event.registerEntityRenderer(uk.co.iceconchy.aerowarptics.registry.AWEntities.RIFT_PEARL.get(),
                 net.minecraft.client.renderer.entity.ThrownItemRenderer::new);
@@ -124,6 +130,12 @@ public final class AWClientSetup {
      * transform, and the class is public - so ours borrows it rather than copying the numbers out of
      * it and drifting the first time Create adjusts them.
      */
+    /** Models drawn by a renderer rather than by a block: the Emergency Button's swinging cover. */
+    @SubscribeEvent
+    public static void registerExtraModels(ModelEvent.RegisterAdditional event) {
+        event.register(uk.co.iceconchy.aerowarptics.client.render.EmergencyButtonRenderer.LID);
+    }
+
     /** Connected textures for the Rift Casing, Warp Glass, Rift Gate frames and a formed Wellhead's shell. */
     @SubscribeEvent
     public static void registerModelLoaders(ModelEvent.RegisterGeometryLoaders event) {
@@ -249,5 +261,7 @@ public final class AWClientSetup {
                 return ESSENCE_FLOW;
             }
         }, AWFluids.RIFT_ESSENCE_TYPE.get());
+        event.registerBlock(new PedestalBreakParticles(),
+                AWBlocks.EMERGENCY_BUTTON.get(), AWBlocks.PEDESTAL_BUTTON.get());
     }
 }

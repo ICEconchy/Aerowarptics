@@ -159,13 +159,13 @@ public class RiftProbeScreen extends AWWindowScreen {
         placeWindow(AWLayouts.PROBE_WIDTH, AWLayouts.PROBE_HEIGHT);
         clearWidgets();
 
-        soundButton = Button.builder(AWLang.translate("gui.rift_probe.sound").component(), b -> {
+        soundButton = AWButton.builder(AWLang.translate("gui.rift_probe.sound").component(), b -> {
             PacketDistributor.sendToServer(ServerboundProbePacket.sound(data.probePos()));
             playClick(1.0F);
         }).bounds(guiLeft + LAYOUT.sound().x(), guiTop + LAYOUT.sound().y(),
                 LAYOUT.sound().width(), LAYOUT.sound().height()).build();
 
-        courseButton = Button.builder(AWLang.translate("gui.rift_probe.set_course").component(), b -> {
+        courseButton = AWButton.builder(AWLang.translate("gui.rift_probe.set_course").component(), b -> {
             PacketDistributor.sendToServer(ServerboundProbePacket.setCourse(data.probePos()));
             playClick(1.2F);
         }).bounds(guiLeft + LAYOUT.course().x(), guiTop + LAYOUT.course().y(),
@@ -370,7 +370,14 @@ public class RiftProbeScreen extends AWWindowScreen {
         int span = data.maximumRange() - data.minimumRange();
         // Snapped to a round number, because nobody wants a sounding at 3,847 blocks.
         int step = Math.max(1, span / 96);
-        pendingRange = data.minimumRange() + (int) Math.round(fraction * span / step) * step;
+        double along = fraction * span;
+        int snapped = (int) Math.round(along / step) * step;
+        // The top is a notch of its own: the span is seldom a whole number of steps, and without this
+        // the far end of the bar stopped up to a step short of the server's maximum.
+        if (span - along < Math.abs(along - snapped)) {
+            snapped = span;
+        }
+        pendingRange = data.minimumRange() + snapped;
         pendingRange = Math.min(data.maximumRange(), Math.max(data.minimumRange(), pendingRange));
     }
 
@@ -493,7 +500,7 @@ public class RiftProbeScreen extends AWWindowScreen {
         boolean usable = dimensionUsable();
         boolean lit = usable && (dimensionOpen || box.contains(mouseX - guiLeft, mouseY - guiTop));
 
-        graphics.fill(left, top, left + box.width(), top + box.height(), AWScreenStyle.TRACK);
+        AWScreenStyle.field(graphics, left, top, box.width(), box.height(), lit);
         AWScreenStyle.frame(graphics, left, top, box.width(), box.height(),
                 lit ? AWScreenStyle.ACCENT : usable ? AWScreenStyle.ACCENT_DIM : AWScreenStyle.RULE);
 
@@ -539,14 +546,13 @@ public class RiftProbeScreen extends AWWindowScreen {
 
         graphics.pose().pushPose();
         graphics.pose().translate(0.0F, 0.0F, 200.0F);
-        graphics.fill(left, top, left + list.width(), top + list.height(), 0xFF_16_12_1B);
-        AWScreenStyle.frame(graphics, left, top, list.width(), list.height(), AWScreenStyle.ACCENT_DIM);
+        AWScreenStyle.dropdown(graphics, left, top, list.width(), list.height());
         for (int row = 0; row < rows; row++) {
             int option = row + scroll;
             int y = top + AWLayout.INSET + row * AWDropdown.ROW;
             boolean chosen = option == data.dimensionIndex();
             if (option == hovered) {
-                graphics.fill(left + 1, y, left + list.width() - 1, y + AWDropdown.ROW,
+                AWScreenStyle.row(graphics, left + 1, y, left + list.width() - 1, y + AWDropdown.ROW,
                         AWAnim.fade(AWScreenStyle.ACCENT, 0.18F));
             }
             if (chosen) {
@@ -641,8 +647,7 @@ public class RiftProbeScreen extends AWWindowScreen {
                 track.width(), 4, fraction, AWScreenStyle.ACCENT_DIM);
 
         int knob = guiLeft + track.x() + Math.round(track.width() * AWAnim.clamp(fraction));
-        graphics.fill(knob - 2, guiTop + track.y(), knob + 2, guiTop + track.y() + 10,
-                AWScreenStyle.ACCENT);
+        AWScreenStyle.knob(graphics, knob, guiTop + track.y(), guiTop + track.y() + 10, AWScreenStyle.ACCENT);
     }
 
     private void renderSupply(GuiGraphics graphics, float partialTicks) {

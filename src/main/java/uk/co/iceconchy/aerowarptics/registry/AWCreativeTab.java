@@ -39,6 +39,8 @@ public final class AWCreativeTab {
                         output.accept(AWItems.COOLING_VENT.get());
                         output.accept(AWItems.RIFT_BOND.get());
                         output.accept(AWItems.BERTH.get());
+                        output.accept(AWItems.EMERGENCY_BUTTON.get());
+                        output.accept(AWItems.PEDESTAL_BUTTON.get());
                         output.accept(AWItems.RIFT_COLLAR.get());
                         output.accept(AWItems.RIFT_SUNDERER.get());
                         output.accept(AWItems.RIFT_FISSURE.get());

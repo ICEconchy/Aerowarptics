@@ -3,17 +3,21 @@ package uk.co.iceconchy.aerowarptics.rail;
 import com.simibubi.create.Create;
 import com.simibubi.create.content.trains.entity.Carriage;
 import com.simibubi.create.content.trains.entity.Train;
+import com.simibubi.create.content.trains.entity.TravellingPoint;
 import com.simibubi.create.content.trains.graph.TrackNodeLocation;
 import com.simibubi.create.infrastructure.config.AllConfigs;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.TicketType;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
@@ -106,6 +110,10 @@ public final class RailTransit {
     private static final Map<UUID, Told> TOLD = new HashMap<>();
     /** Corridor slot -> trains present in it, as Create says. Rebuilt every tick. */
     private static final Map<Integer, Set<UUID>> OCCUPANCY = new HashMap<>();
+    /** Trains held for an occupied far track, and when they last were. */
+    private static final Map<UUID, Long> EXIT_HELD = new HashMap<>();
+    /** Gates with a train held at them for an occupied far track, and when it was last held. */
+    private static final Map<UUID, Long> EXIT_WAITING = new HashMap<>();
 
     private record Told(GateFailure reason, long at) {
     }
@@ -147,8 +155,14 @@ public final class RailTransit {
         boolean open = gate != null && gate.state() == RiftGateState.OPEN && other != null
                 && other.equals(gate.connected());
         boolean fits = CorridorFit.fits(carriage.bogeySpacing, lane.length(), topSpeedPerTick());
+        // A railhead is its gate's way in and its way out: a train standing on the far one would be run into.
+        boolean exitClear = crossing || inThisLane || exitClear(train, lane, atNear, now);
 
-        RailGateLogic.Admission verdict = RailGateLogic.admit(crossing, inThisLane, lane.ready(), fits, open);
+        // Ready by its records is not enough: the far binding may not have landed yet, its chunk unloaded. Asking
+        // also has that ground loaded, so a train held for it waits a moment rather than for good.
+        boolean ready = lane.ready() && (crossing || inThisLane || RailWorks.linkBound(server, lane));
+        RailGateLogic.Admission verdict = RailGateLogic.admit(crossing, inThisLane, ready, fits, open,
+                exitClear);
         switch (verdict) {
             case ALREADY_CROSSING, PASS -> {
                 if (verdict == RailGateLogic.Admission.PASS && !inThisLane) {
@@ -162,10 +176,26 @@ public final class RailTransit {
             }
         }
         GateFailure reason = switch (verdict) {
-            case HOLD_LANE_BUILDING -> GateFailure.RAIL_LANE_BUILDING;
+            // Linked in the records and only waiting for its ground to load: that is the gate opening, as far as
+            // the train's owner is concerned, not "not linked".
+            case HOLD_LANE_BUILDING -> lane.ready() ? GateFailure.NONE : GateFailure.RAIL_LANE_BUILDING;
             case HOLD_TOO_LONG -> GateFailure.RAIL_CARRIAGE_TOO_LONG;
+            case HOLD_EXIT_OCCUPIED -> GateFailure.RAIL_EXIT_OCCUPIED;
             default -> GateFailure.NONE;
         };
+        if (verdict == RailGateLogic.Admission.HOLD_LANE_BUILDING && !lane.ready()) {
+            // Its route ran through a link that has since gone - taken for another train, or torn up. Create keeps a
+            // held train's route and never asks again, so the route is asked for here, by the station it is going to.
+            RailRouting.rerouteHeld(server, train, now);
+        }
+        if (verdict == RailGateLogic.Admission.HOLD_EXIT_OCCUPIED && waiting != null) {
+            // No dial is asked for: the train would pay for a passage it cannot take yet. The gate still counts
+            // as busy, so one already open for it is not shut under it while it waits.
+            EXIT_WAITING.put(waiting, now);
+        }
+        if (verdict == RailGateLogic.Admission.HOLD_EXIT_OCCUPIED) {
+            EXIT_HELD.put(train.id, now);
+        }
         if (verdict == RailGateLogic.Admission.HOLD_GATE_SHUT && waiting != null && other != null) {
             Asking asking = REQUESTS.computeIfAbsent(new Request(waiting, other, lane.id()), key -> new Asking());
             asking.lastAsked = now;
@@ -179,6 +209,46 @@ public final class RailTransit {
     /** Whether a train was held at a pane this tick. Read by the train mixin. */
     static boolean heldThisTick(Train train) {
         return HELD.containsKey(train.id);
+    }
+
+    /**
+     * Whether no other train stands in the way of this one coming out: none on the exit side of the gate in the exit
+     * railhead's signal block ({@link RailGateLogic#blocksExit}). The exit is the far railhead's track when it goes in
+     * at its own end, its own when it comes the other way. A railhead is a gate's way in and out, and the line behind
+     * a gate is often a dead end, so a train already there would be met head on.
+     */
+    private static boolean exitClear(Train train, RailLane lane, boolean atNear, long now) {
+        ResourceKey<Level> dimension = atNear ? lane.farDimension() : lane.dimension();
+        BlockPos exit = atNear ? lane.farStub() : lane.track();
+        if (dimension == null || exit == null) {
+            return true; // no far end yet: the lane is not ready, and that holds the train on its own
+        }
+        Integer exitSide = RailRouting.sideOfTrack(now, dimension, exit);
+        if (exitSide == null) {
+            return true; // its track is in no graph yet; the link is not bound, and that holds the train
+        }
+        UUID block = RailRouting.exitSignalBlock(dimension, exit);
+        for (Train other : Create.RAILWAYS.trains.values()) {
+            if (other.id.equals(train.id)) {
+                continue;
+            }
+            boolean onExitSide = false;
+            for (Carriage carriage : other.carriages) {
+                for (TravellingPoint point : new TravellingPoint[] {carriage.getLeadingPoint(),
+                        carriage.getTrailingPoint()}) {
+                    if (point != null && point.node1 != null
+                            && exitSide.equals(RailRouting.sideOfNode(now, point.node1.getLocation()))) {
+                        onExitSide = true;
+                    }
+                }
+            }
+            boolean inBlock = block != null && other.occupiedSignalBlocks != null
+                    && other.occupiedSignalBlocks.containsKey(block);
+            if (RailGateLogic.blocksExit(onExitSide, block != null, inBlock)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static boolean straddles(Carriage carriage, TrackNodeLocation from, TrackNodeLocation to) {
@@ -283,12 +353,43 @@ public final class RailTransit {
     /** Whether a gate has a train waiting at it, or running through one of its lanes to {@code other}. */
     public static boolean busy(MinecraftServer server, UUID gate, @Nullable UUID other) {
         long now = now(server);
+        Long exitWait = EXIT_WAITING.get(gate);
+        if (exitWait != null && now - exitWait <= REQUEST_TICKS) {
+            return true;
+        }
         for (Map.Entry<Request, Asking> entry : REQUESTS.entrySet()) {
             if (entry.getKey().waiting().equals(gate) && now - entry.getValue().lastAsked <= REQUEST_TICKS) {
                 return true;
             }
         }
         return inTransitBetween(server, gate, other);
+    }
+
+    /**
+     * Whether a train is waiting at either pane of this railhead's corridor, so its link must not be changed under it.
+     */
+    static boolean waitedOn(RailLane lane) {
+        for (Map.Entry<Request, Asking> entry : REQUESTS.entrySet()) {
+            if (entry.getKey().lane().equals(lane.id())) {
+                return true;
+            }
+        }
+        for (Map.Entry<UUID, Admitted> entry : ADMITTED.entrySet()) {
+            if (entry.getValue().lane().equals(lane.id())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether a train is being held because a train stands where it would come out. Such a train cannot use the
+     * link it is waiting at until the other has gone - and the other may need that very railhead to leave - so its
+     * need does not lock anything (see {@link RailRouting}).
+     */
+    static boolean heldForExit(UUID train, long now) {
+        Long at = EXIT_HELD.get(train);
+        return at != null && now - at <= REQUEST_TICKS * 2L;
     }
 
     /** How many trains are waiting at a gate now, for its panel. */
@@ -321,6 +422,10 @@ public final class RailTransit {
         if (waiting == null || other == null || !lane.ready()) {
             return;
         }
+        // Asked for its side effect as much as its answer: a link whose corridor or far track has unloaded is
+        // brought back now, while the train is still on its way, instead of stopping it dead at the pane for the
+        // second it takes (seen in game 2026-11-20).
+        RailWorks.linkBound(server, lane);
         Asking asking = REQUESTS.computeIfAbsent(new Request(waiting, other, lane.id()), key -> new Asking());
         asking.lastAsked = now(server);
         asking.trains.add(train);
@@ -338,6 +443,9 @@ public final class RailTransit {
         settleAdmissions(server, now);
         answerRequests(server, now);
         RailWake.tick(server, now);
+        RailRouting.tick(server, now);
+        EXIT_WAITING.values().removeIf(at -> now - at > REQUEST_TICKS);
+        EXIT_HELD.values().removeIf(at -> now - at > REQUEST_TICKS * 2L);
         if (now % 10L == 0L && AWConfig.RAIL_GATES.get()) {
             RailPreDial.look(server);
         }
@@ -354,7 +462,10 @@ public final class RailTransit {
         HELD.clear();
         TOLD.clear();
         OCCUPANCY.clear();
+        EXIT_WAITING.clear();
+        EXIT_HELD.clear();
         RailWake.clear();
+        RailRouting.clear();
     }
 
     /** Reads where every train is in the corridor, as Create has it now. */

@@ -5,15 +5,20 @@
 ### Added
 
 - **Trains through Rift Gates.** Create trains can now run through a Rift Gate to another gate, as they do through a Nether portal.
-  - Pick a gate on the dial and press **Set Route**, or shift-click **Dial**. Every train that goes in comes out of that gate. Setting a route costs nothing and doesn't open the gate.
-  - Run straight track into the bottom of the gate's opening. Track comes out of the far gate, two blocks of it, for you to build on.
+  - Run straight track into the bottom of a gate's opening. That track is the gate's railhead: trains go in on it and come out on it.
+  - Give a train a schedule naming any station on your railway, even beyond several gates. The gates it needs are linked as it goes, and Create's own pathfinding does the rest. A train only reaches gates that have track of their own run into them.
+  - A gate serves one destination at a time. A train for somewhere else waits at the gate until it is free. Run more track into a gate for more routes at once.
+  - A train waits at its gate while another train is on the track it would come out on, and pays nothing until it can go. On a line used both ways, build a passing loop or signals back from each gate. A train on another track into the same gate doesn't count.
+  - **Set Route** on the dial is where a gate's idle track leads, so a train driven by hand still goes somewhere. A plain dial doesn't move any track.
+  - Schedules' package steps (deliver and fetch packages) don't go through gates yet.
   - A train that reaches a shut gate waits there. The gate dials for it, paying the dial cost and needing rotation as a dial does, and shuts again once the last carriage is through. A train that finds the gate already open goes straight through.
   - Scheduled trains find a path through gates. A gate on a train's path dials as the train comes, so it is usually open when the train gets there.
   - Trains run between gates in different dimensions too. People and vehicles still can't follow them there.
   - A redstone signal on the controller holds trains back.
   - A gate shown with **Trains** in its list is in another dimension and can only be a route.
   - Riders pass through the Rift Corridor, a few seconds of track in a violet void. Anyone left standing in it is put back at the gate they came through.
-  - A gate won't be hung up, or routed elsewhere, while a train is part of the way through.
+  - To get at a train stuck in a corridor, hold a wrench and right-click an open gate's doorway where the track runs in: you step into its corridor. Right-click the shimmer at either end to come out on that end's gate's track. Visits last three minutes (`gates.rail.visitTicks`), with a countdown on screen.
+  - A gate won't be hung up while a train is part of the way through.
   - New advancement: *Mind the Gap*.
   - A third Ponder scene on the Rift Gate, *Trains through a Rift Gate*, and two more pages in the Navigator's Handbook's **Rift Gates** chapter.
   - Settings are under `gates.rail` in the server config.
@@ -26,8 +31,23 @@
   - Keep it turning and keep the rest of the ring whole. Stopped early, it misfires, puts the frame back and gives half the essence back. Stopped later, or broken, it ruptures and blows a crater.
   - Stand out of the opening while it works: it pulls things in, hurts what stands in it, and destroys loose items.
   - A torn fissure gives a Spatial Siphon nothing and leaves no Scar Heart. It closes after 20 minutes unless a Rift Wellhead is built round it.
-  - It won't fire aboard a ship, within 48 blocks of another fissure, near a Warp Anchor, inside a Rift Ward's field or in unsettled ground.
+  - It won't fire aboard a ship, within 48 blocks of another fissure, near a Warp Anchor, inside a Rift Ward's field or in unsettled ground. Engineer's Goggles show which of these is stopping it.
   - Four new advancements, one of them hidden.
+
+- **Emergency Button.** A covered red button that stops one ship's Rift Drive mid-warp.
+  - Sneak and right-click a Rift Drive with it to bind it, then place it anywhere: on the bridge, or on the ground at a landing field. A broken button keeps its binding.
+  - Click the glass cover to lift it, and click the button underneath to press it. Click the cover, or the frame round the button, to let it drop again; it also drops by itself after five seconds.
+  - It works at any stage of a warp. While the drive spins up the ship stays where it is. Inside the rift it is thrown back out where it went in. Coming out of the far rift it brakes to a stop where it is. A free cruise brakes to a stop too.
+  - The drive chokes, sparks and vents steam, and its rifts slam shut.
+  - Every stop empties the drive's charge and puts it on its full cooldown, which Cooling Vents and Rift Storms don't shorten.
+  - Anyone can press a placed button. Only binding it needs permission on the drive. It does nothing to a drive that isn't warping.
+  - Settings are under `emergencyButton` in the server config.
+  - Its outline and the area you can click follow the tilted head and the cover, not a box round them. Breaking it throws out an ordinary block's worth of particles.
+
+- **Pedestal Button.** A button on a pedestal with a Create Redstone Link built into its back.
+  - Put two items in the slots on the back to set its frequency, as on a Redstone Link.
+  - A press sends a one-second pulse to every link receiver on that frequency, and to the blocks touching it.
+  - Its outline and the area you can click follow the tilted head, not a box round it. Breaking it throws out an ordinary block's worth of particles.
 
 - **Berth.** A new block that marks out a parking slip at a Warp Anchor, so a ship can warp straight into a station.
   - Place it within 128 blocks of an anchor you own. Click it to set the slip's size, facing and position; the camera lifts and the slip is drawn in the world while you do.
@@ -45,6 +65,7 @@
 - **Rift Bond.** A new block for ships built in several sections that only fly alongside each other.
   - Place one on every section. Click a placed bond with more in your hand to tune them to it, then place those on the other sections.
   - A warp then takes every bonded section through the rift, in the same arrangement.
+  - Players on any bonded section are crew, just like those on the section with the drive: they see the rift corridor, and anyone thrown off mid-warp is put back where they were standing.
   - It is not a joint. It holds nothing together in normal flight.
   - Sections more than 256 blocks apart are left behind (`bondReach` in the server config).
 - **Free Cruise.** A new Rift Drive mode, switched on the console. The ship flies where its bow points and you steer as normal.
@@ -67,6 +88,14 @@
   - Put a Warp Crystal in the collar for the small frame, a Folded one for the medium, a Pearlescent one for the large. The goggles say what is wrong if it will not form.
   - Feed it blocks through the top (cobblestone, deepslate, end stone, obsidian, amethyst) and pipe essence out of the middle of any other face. Rougher blocks strain it more.
   - Turn the collar with a shaft and switch on Spatial Stabilisers round it to hold the strain down. A well under more strain makes essence faster.
+  - Hold a Spatial Stabiliser near a wellhead that is short of stabilisers and it shows where the rest should go: teal boxes on the fissure's level that fill the cage and keep it balanced around any already there, with a line down to the ground under each. Any stabiliser in reach that is switched off gets an amber box. The goggles on the collar say how many are missing.
+  - Each stabiliser the wellhead counts sends slow violet motes drifting into the frame while the collar turns fast enough to damp. They grow brighter as the strain rises. A stabiliser's goggles now say *Steadying a Rift Wellhead* instead of claiming it isn't linked to anything.
+  - `wellheadCageMotes` and `wellheadCageGuide` in the client config turn each off.
+  - A working wellhead now looks it. A brass-and-casing gyroscope of rings turns round the tear, driven by the collar's shaft and stopping when it stops. Whatever the hatch takes falls in, spirals into the tear and goes out in a flash. Rift Essence pools on the chamber floor as the tank fills, and streams out to any tap with a pipe or tank on it while essence is being drawn off.
+  - Strain shows on the frame. An idle well's tear breathes slowly. Straining, it trembles and arcs jump from it to the frame. Tearing, the glass glows hot amber and sparks spit from the hatch. At critical, red runs round the frame's edges in time with the alarm.
+  - A wellhead's tear is drawn larger in the bigger frames, so it shows round the port in the middle of each face.
+  - Outside, on every size of frame: the core of each port glows and throbs with the shaft (slowly breathing when it stands still), three arcs of light turn round the collar's shaft hole at the shaft's speed, a fed item drops onto the hatch and sinks in, and every port flares white as it goes out in the tear. A three-block frame has no glass, so its arcs crawl over its casing instead.
+  - `wellheadWorks` in the client config turns all of this off.
   - A comparator reads the strain; 15 means critical. A redstone pulse scrams it: what it was digesting is lost and the hatch shuts for a while.
   - Right-click a formed wellhead for its panel: the strain, where it is heading, what the rotation and the stabilisers are giving, and buttons to scram it or shut the hatch.
   - At critical it sounds an alarm. Let the strain reach the top and it melts down, over about 45 seconds. The frame blows out. The tear swells into a black ball with a funnel climbing into the sky, strips the ground towards it and pulls in everything loose, to a quickening heartbeat. Then it goes silent, and detonates. The fissure is destroyed, with no Scar Heart, and it takes a crater 16, 28 or 48 blocks in radius.
@@ -78,8 +107,9 @@
   - The Rift Fissure is now in the creative tab, so one can be set down for a build or a test. It cannot be crafted or picked up, and still needs Rift Infused Goggles to see.
   - `wellheadCarveBudget` limits how many blocks a meltdown takes each tick. Lower it if the server stutters at the detonation.
   - A fissure in a wellhead no longer works for rifting, and siphons take nothing from it.
+  - Fixed: with Sodium installed, a fissure could not be seen through a wellhead's Warp Glass.
 - **Rifts show through Warp Glass.** A rift or fissure behind Warp Glass is no longer hidden by it. Warp Glass seen through water or stained glass is not drawn.
-- **Spatial Wave Detector.** A new redstone block that pulses when something warps in nearby, either a ship or anything out of a Rift Gate. The closer the arrival, the stronger the signal. Scroll the box on any side to set the range; `detectorMaxRange` caps it. Works aboard a ship.
+- **Spatial Wave Detector.** A new redstone block that pulses when something warps in nearby, either a ship or anything out of a Rift Gate. The closer the arrival, the stronger the signal. Scroll the box on any side to set the range, from 1 to 256 blocks; `detectorMaxRange` caps it, and the box stops at the cap. Works aboard a ship.
 - **Spatial Stabiliser.** A new drive module. Give it a redstone signal and it smooths out sudden climbs and turns. A second one on the same ship does nothing.
 - **Cooling Vent.** A new drive module. Place it against a Rift Drive and turn it with a shaft, and the drive cools down in half the time after a warp. It blows steam when the ship arrives.
   - Vents stack. Each one halves what the last one left, up to four: a half, a quarter, an eighth, a sixteenth.
@@ -266,6 +296,13 @@
 
 ### Changed
 
+- A Display Link on a formed Drive Extender reads its drive, and one on a Rift Wellhead's port reads the well. A drive walled in by its extenders could only be read through a Modulator before.
+- **The Navigator's Handbook is now a navigator's diary.** It's written plainly, in the first person, by an old navigator who notes what went wrong along the way, but it is still the walkthrough: numbered steps, the real figures, and every block and item by its in-game name.
+  - Every picture is redrawn as an ink sketch on the page, shaded with hatching and with a violet wash for rifts. They still move.
+  - It now covers everything in the mod. New pages: Drive Extenders, the Rift Bond, Networks, arrival height and the clearance switch, Free Cruise, the Rift Beacon, the Spatial Stabiliser, Cooling Vent, Emergency and Pedestal Buttons, the Spatial Wave Detector and comparators, gate passages, the corridor door, Rift Pearls, and making Warp Dust, Shards, Crystals and the rest. A new chapter, *Ship's Fittings*, holds the drive modules. The book is now 15 chapters and 54 pages.
+  - Step numbers of 10 and over no longer run into their sentence.
+- **Wrench pick-up for every block.** Sneak and right-click with a Create wrench to pick up any of the mod's blocks, not just the ones that take a shaft. This now covers the Rift Casing, Rift Brazier, Rift Chute, Warp Anchor, Spatial Siphon, Rift Modulator, Rift Coupler, Astrolabe, Rift Gate Frame, Rift Probe, Spatial Stabiliser, Berth, Emergency Button, Pedestal Button, Spatial Wave Detector and Rift Bond. Warp Glass is left out: it already breaks by hand and drops itself.
+- **Textured screens.** Every screen in the mod is now drawn from textures instead of flat coloured boxes. Machine panels sit in a brass-rimmed glass window, with their own buttons and text boxes; the Rift Plotter, Collapse Cradle, Rift Ward and Berth are carved rift-stone with brass plates; the Navigator's Handbook has leather boards and parchment pages. The Rift Wellhead's panel now matches the other machines, and the Collapse Cradle's inventory slots have frames. Resource packs can restyle every screen by replacing the sprites under `textures/gui/sprites/`.
 - **New art.** The Rift Drive, Warp Anchor, Rift Chute and Rift Brazier have new models and textures, and Rift Essence, its bucket, the Rift Casing, the Scar Chart, the Singularity Core and the Folded Warp Crystal have new textures.
   - The drive is a brass frame round a stone housing, with a ring turning through it and the rift spinning in the middle. The needle on its lid still points where the drive was told, and the rift still grows as the drive charges.
   - The anchor's lantern shows its state: it blinks while idle, flashes while locked or warping, and goes dark while cooling down. The light is in the anchor's status colour.
@@ -308,15 +345,20 @@
 - Rift size no longer depends on which way the ship faces. Long ships facing east or west get narrower rifts.
 - The destination loads while the drive spins up. Goggles show *"Waiting for the landing to load"*, and the drive stops waiting after 30 seconds. `maxArrivalChunks` caps how much it loads.
 - `keepAirshipsLoaded` holds the ship itself rather than the ground under it, however big the ship is. An unmanned ship that drifts more than `residencyRoamLimit` blocks from where it was left is let go until it stops.
-- Docked ships, turrets on Swivel Bearings and other attached parts now go through a warp or a Rift Gate with the ship, instead of being left behind. The warp costs their mass too.
+- Docked ships, turrets on Swivel Bearings and other attached parts now go through a warp or a Rift Gate with the ship, instead of being left behind. The warp costs their mass too. On a warp, players standing on them count as crew.
 - New item art for the Navigator's Handbook, Rift Beacon, Rift Core, Singularity Core, Rift Lens, Stabiliser Ring, Rift Infused Goggles and Bucket of Rift Essence. The two cores are animated, and the Rift Beacon is a 3D model in the hand. (Credit: RWBlackbird)
 
 ### Fixed
 
+- **Walking through a Rift Gate to a gate aboard an unloaded ship no longer drops you in the void.** The gate now waits for the ship to load and tells you so. While a gate is open, the ships at both ends stay loaded.
+- A Rift Plotter seen on a server no longer shows its dock guide and effects at the same coordinates in the next world you open.
+- The Rift Probe's range slider reaches the server's maximum at its far end. It used to stop a few dozen blocks short.
+- **Mk III and Singularity Rift Drives can reach their full range.** A full charge used to take them only 55 km and 75 km, however light the ship. They now pay less per block, so a ship of ordinary weight reaches 120 km and 2,000 km. Very heavy ships still fall short, and shorter jumps on these drives cost less charge than before. Mk I and Mk II are unchanged.
 - A Rift Gate whose ring was broken and rebuilt no longer comes back unnamed and public. It keeps its name, access and network.
 - A Private Rift Gate can be dialled by its owner. Before, only operators could dial one.
 - The server no longer freezes when a Rift Drive is put on a ship, or for up to a minute during a long warp. Worlds with a drive in them now finish saving on exit.
 - Worlds load again with Sable 2.0.5, the version Create Aeronautics 1.3.2 ships with. They crashed as they loaded.
+- Cross-dimension warps work with Dimensional Sable 1.1.0. That version renamed the method this mod calls, so every warp into another dimension was refused as unsupported. Dimensional Sable 1.0.x still works.
 - Mobs on seats aboard a ship no longer disappear, or lose health, when the world is reloaded. It happened most to ships a Rift Drive keeps loaded. Mobs already lost come back to their seats. The fault is in Sable, which puts them back in the wrong place; this works around it.
 - Ships no longer vanish: on arrival, when warped or summoned into ground nobody is near, or at the moment of a warp or a Rift Gate crossing.
 - This mod's machines no longer turn invisible on a ship after a warp, and Astrolabe tables no longer turn invisible when a ship is assembled. Broken tables fix themselves when loaded.
@@ -335,11 +377,13 @@
 - Taking apart a hull built around a Rift Fissure no longer crashes the server.
 - Creative Rift Drives no longer run out of charge. Their warps and cruises cost nothing, and their range, charge and cruise distance show as Infinite.
 - Rift Storm rain and aurora are no longer hidden by clouds, show through windows, and no longer disappear in front of hills and ships with Fabulous graphics.
+- The Rift Storm's sky stays put when you look around, with a shader pack or Distant Horizons. Under a shader pack its aurora, vortex, tears and lightning no longer break up into triangles.
 - Rift Storm rain no longer falls through airships and other vehicles. It stops and splashes on the deck, as normal rain does, and sounds muffled under one.
 - A Rift Beacon now tells you when the drive refuses a summon, such as *Destination too close*. Before, it did nothing and said nothing.
 - A Rift Beacon aimed at a ship's deck now summons to that spot. Before, it was refused as too far away.
 - Rifts look right with a shader pack (Iris). Before, the glow was missing and the dark throat was washed out. Fissures, collapses, meltdowns, plotter and ward effects, beacons and holograms are drawn the same way.
   - A shader pack's own bloom, fog and clouds don't affect them.
+  - A Rift Wellhead's tear and the light inside it show through the Warp Glass with a shader pack. Before, they vanished behind it.
 - Machines aboard a ship keep turning after a cross-dimension warp. Before, some stopped, including the Rift Drive, which then refused to launch.
 - The Collapse Cradle's panel shows its stabiliser count, essence and speed in full. They were cut off.
 - The Rift Drive console's **Close** button works on an idle drive. It was greyed out.

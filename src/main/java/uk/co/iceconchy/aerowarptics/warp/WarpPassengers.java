@@ -118,13 +118,25 @@ public final class WarpPassengers {
      * @return how many passengers had to be put back this tick
      */
     public int hold(Airship airship, WarpFlight.Stage stage) {
+        return hold(airship, airship.vessel(), stage);
+    }
+
+    /**
+     * {@link #hold(Airship, WarpFlight.Stage)} for a vessel the caller has already worked out this tick.
+     *
+     * <p>Seats are kept in the <em>hull's</em> frame even for somebody standing on one of its parts. Every
+     * part is flown and jumped with the hull as one rigid body, so the hull's frame is as good a place to
+     * remember them as their own section's - and it is the one frame a crossing shifts as a whole, see
+     * {@link #rebase}.
+     */
+    public int hold(Airship airship, List<Airship> vessel, WarpFlight.Stage stage) {
         boolean recovering = recoverable(stage);
         int recovered = 0;
         Set<UUID> present = new HashSet<>();
         // What the deck is doing now, which is all of its motion anyone who has come off it may keep.
         Vector3d hull = airship.velocity();
 
-        for (Entity entity : manifest(airship)) {
+        for (Entity entity : manifest(vessel)) {
             UUID id = entity.getUUID();
             if (!present.add(id)) {
                 continue;
@@ -182,10 +194,13 @@ public final class WarpPassengers {
      *
      * <p>{@code crew()} already resolves a player through whatever they are riding, so the union of
      * the two is every entity aboard plus every player aboard something aboard.
+     *
+     * <p>Across the whole vessel, not the hull alone: somebody standing on a Rift Bond section or a docked
+     * ship is going where the warp goes just as much, and was the one passenger nothing recovered.
      */
-    private static List<Entity> manifest(Airship airship) {
-        List<Entity> aboard = new ArrayList<>(airship.passengers());
-        aboard.addAll(airship.crew());
+    private static List<Entity> manifest(List<Airship> vessel) {
+        List<Entity> aboard = new ArrayList<>(Airship.passengersOf(vessel));
+        aboard.addAll(Airship.crewOf(vessel));
         return aboard;
     }
 
@@ -218,7 +233,7 @@ public final class WarpPassengers {
     public void settle(Airship airship) {
         Set<UUID> aboard = new HashSet<>();
         Vector3d hull = airship.velocity();
-        for (Entity entity : manifest(airship)) {
+        for (Entity entity : manifest(airship.vessel())) {
             aboard.add(entity.getUUID());
             calm(entity, hull);
         }

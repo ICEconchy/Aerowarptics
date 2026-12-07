@@ -40,6 +40,7 @@ import uk.co.iceconchy.aerowarptics.airship.Fastenings;
 import uk.co.iceconchy.aerowarptics.registry.AWBlockEntities;
 import uk.co.iceconchy.aerowarptics.registry.AWBlocks;
 import uk.co.iceconchy.aerowarptics.registry.AWFluids;
+import uk.co.iceconchy.aerowarptics.hold.HoldPurpose;
 import uk.co.iceconchy.aerowarptics.hold.Holds;
 import uk.co.iceconchy.aerowarptics.rail.RailCorridor;
 import uk.co.iceconchy.aerowarptics.rail.RailGateLogic;
@@ -454,7 +455,6 @@ public class RiftGateBlockEntity extends KineticBlockEntity implements IHaveGogg
             // controller goes down, a moment before anybody is told who set it there.
             registry.register(existing.owner() == null && owner != null
                     ? existing.withShape(shape).withOwner(owner, ownerName) : existing.withShape(shape));
-            reviveLanes(serverLevel);
             return;
         }
         // A network that has gone, or that the owner has left, while the ring was down is not come back to.
@@ -466,39 +466,23 @@ public class RiftGateBlockEntity extends KineticBlockEntity implements IHaveGogg
                 .withAccess(access).withNetwork(network));
         // Last, and allowed to fail: another gate may have taken the name while this one was in pieces.
         registry.rename(gateId(), keptName);
-        reviveLanes(serverLevel);
-    }
-
-    /**
-     * Lanes routed here that were left with nowhere to come out while this gate was in pieces are laid again.
-     *
-     * <p>A gate keeps its id across a broken ring, so a lane from elsewhere still points at it; it only stopped
-     * being something a far end could be laid out of.
-     */
-    private void reviveLanes(ServerLevel serverLevel) {
-        RailLaneRegistry lanes = RailLaneRegistry.get(serverLevel.getServer());
-        for (RailLane lane : lanes.comingOutOf(gateId())) {
-            if (lane.state() == RailLaneState.NO_ROUTE) {
-                lanes.put(lane.withState(RailLaneState.FAR_PENDING));
-            }
-        }
     }
 
     /**
      * Takes up every lane that touches this gate, because its ring has come apart.
      *
-     * <p>Its own lanes go entirely, the player's track left as ordinary track. Lanes laid out of it from elsewhere
-     * lose their far end only: their own gate still has its track and its corridor, and they come out of here again
-     * if the ring is mended.
+     * <p>Its own railheads go entirely, the player's track left as ordinary track; each is unlinked first, so a
+     * railhead elsewhere that was linked to one of them keeps its own track and corridor. A legacy lane's old stub out
+     * of here goes, and that lane is left a railhead standing alone.
      */
     private void takeUpLanes(ServerLevel serverLevel, List<RailLane> lanes) {
         net.minecraft.server.MinecraftServer server = serverLevel.getServer();
         for (RailLane lane : lanes) {
             if (lane.gate().equals(gateId)) {
                 RailWorks.tearDown(server, lane, "the ring of the gate it runs into came apart");
-            } else {
+            } else if (lane.state() == RailLaneState.LEGACY) {
                 RailWorks.takeUpFar(server, lane);
-                RailLaneRegistry.get(server).put(lane.routedTo(lane.far()).withState(RailLaneState.NO_ROUTE));
+                RailLaneRegistry.get(server).put(lane.unlinked());
             }
         }
     }
@@ -595,18 +579,6 @@ public class RiftGateBlockEntity extends KineticBlockEntity implements IHaveGogg
             return fail(GateFailure.UNAUTHORISED);
         }
         net.minecraft.server.MinecraftServer server = serverLevel.getServer();
-        if (!forTrain && player != null && !target.equals(destination)
-                && !RailLaneRegistry.get(server).ownedBy(gateId()).isEmpty()) {
-            // Dialling elsewhere turns this gate's track elsewhere too - a whole railway's worth of routing - so it is
-            // the gate's owner's to do, not every passer-by's who may dial.
-            RiftGate own = RiftGateRegistry.get(serverLevel).byId(gateId());
-            if (own != null && !own.mayEdit(player)) {
-                return fail(GateFailure.UNAUTHORISED);
-            }
-            if (RailTransit.ownLanesInTransit(server, gateId())) {
-                return fail(GateFailure.RAIL_TRAIN_IN_TRANSIT);
-            }
-        }
         ServerLevel farLevel = server.getLevel(far.dimension());
         if (farLevel == null) {
             return fail(GateFailure.DESTINATION_MISSING);
@@ -614,7 +586,8 @@ public class RiftGateBlockEntity extends KineticBlockEntity implements IHaveGogg
 
         // The far end has to be loaded before anything else can be said about it. This is the one
         // place a gate is allowed to pull chunks in, and it is a deliberate player action - or a train's.
-        GateTicket.hold(farLevel, far.shape().centre(), Math.max(far.shape().width(), far.shape().height()));
+        GateTicket.hold(farLevel, far.shape().centre(), Math.max(far.shape().width(), far.shape().height()),
+                gateId());
         RiftGateBlockEntity farGate = resolve(farLevel, far.controller());
         if (farGate == null && Holds.inPlot(farLevel, far.controller())
                 && Holds.shipAt(farLevel, far.controller()) != null) {
@@ -640,18 +613,14 @@ public class RiftGateBlockEntity extends KineticBlockEntity implements IHaveGogg
 
         tank.drain(cost, IFluidHandler.FluidAction.EXECUTE);
         if (!forTrain) {
-            UUID previous = destination;
+            // Remembered as the Set Route as before. It moves no track: links come from trains' schedules, and an
+            // idle railhead falls back to it on its own (RailRouting.idleFallback).
             destination = target;
-            if (!target.equals(previous)) {
-                RailWorks.reroute(server, gateId(), target);
-            }
         }
         railOpened = forTrain;
         railIdleTicks = 0;
         connect(target, true);
         farGate.connect(gateId(), false);
-        // Both ends are loaded now, which is the moment a lane's far end that could not be laid before can be.
-        RailWorks.layBetween(server, gateId(), target);
         lastFailure = GateFailure.NONE;
         return GateFailure.NONE;
     }
@@ -701,19 +670,14 @@ public class RiftGateBlockEntity extends KineticBlockEntity implements IHaveGogg
         }
         net.minecraft.server.MinecraftServer server = serverLevel.getServer();
         if (target.equals(destination)) {
-            // The same route again: worth something all the same, as the way to have a far end that was found
-            // blocked tried again.
-            RailWorks.layBetween(server, gateId(), target);
             lastFailure = GateFailure.NONE;
             notifyUpdate();
             return GateFailure.NONE;
         }
-        if (!RailGateLogic.mayChange(RailTransit.ownLanesInTransit(server, gateId()))) {
-            return fail(GateFailure.RAIL_TRAIN_IN_TRANSIT);
-        }
+        // Moves no track now. An idle railhead of this gate is linked to it by RailRouting.idleFallback, and one
+        // already linked by a train's schedule stays as it is.
         destination = target;
         setChanged();
-        RailWorks.reroute(server, gateId(), target);
         lastFailure = GateFailure.NONE;
         notifyUpdate();
         return GateFailure.NONE;
@@ -729,6 +693,9 @@ public class RiftGateBlockEntity extends KineticBlockEntity implements IHaveGogg
         // A full interval before the first charge: the dial cost has only just been taken, and
         // billing again on the same tick reads as the dial costing more than it said it would.
         upkeepTimer = AWConfig.GATE_UPKEEP_INTERVAL.get();
+        // Both ends held on the first open tick, not whenever a timer left over from the last connection runs
+        // out: a gate aboard a ship that its last passenger has just walked out of is a ship about to unload.
+        ticketTimer = 0;
         transition(RiftGateState.DIALLING);
         playSound(SoundEvents.RESPAWN_ANCHOR_SET_SPAWN, 0.9F, 0.7F);
     }
@@ -756,6 +723,13 @@ public class RiftGateBlockEntity extends KineticBlockEntity implements IHaveGogg
             refreshKinetics();
         }
 
+        if (level instanceof ServerLevel serverLevel) {
+            // The ships either end held for this connection. Both ends renew both holds while open, so both go.
+            Holds.releaseShip(serverLevel.getServer(), gateId(), HoldPurpose.GATE_FAR_END, null);
+            if (other != null) {
+                Holds.releaseShip(serverLevel.getServer(), other, HoldPurpose.GATE_FAR_END, null);
+            }
+        }
         if (level instanceof ServerLevel serverLevel && other != null) {
             RiftGate far = RiftGateRegistry.get(serverLevel).byId(other);
             ServerLevel farLevel = far == null ? null : serverLevel.getServer().getLevel(far.dimension());
@@ -1099,23 +1073,11 @@ public class RiftGateBlockEntity extends KineticBlockEntity implements IHaveGogg
                         : "its track was taken up");
             }
         }
-        for (RailLane lane : lanes.comingOutOf(gateId())) {
-            if (lane.state() != RailLaneState.READY || lane.farStub() == null
-                    || !serverLevel.dimension().equals(lane.farDimension()) || !serverLevel.isLoaded(lane.farStub())) {
-                continue;
-            }
-            if (!RiftPortalTracks.isBoundPortal(serverLevel, lane.farStub())) {
-                // Taken up by somebody here. Left so until the gates are next dialled, rather than put straight
-                // back under their pickaxe - see RailWorks.layBetween.
-                Trace.log(Trace.RAIL, "lane {}'s stub out of {} was taken up", lane.id(), Trace.pos(worldPosition));
-                lanes.put(lane.withState(RailLaneState.FAR_BLOCKED));
-            }
-        }
         refreshLaneCells();
     }
 
     private void noticeTracks(ServerLevel serverLevel, RailLaneRegistry lanes) {
-        if (!AWConfig.RAIL_GATES.get() || destination == null || state.hasAperture() || airship() != null) {
+        if (!AWConfig.RAIL_GATES.get() || state.hasAperture() || airship() != null) {
             return;
         }
         Direction.Axis normal = shape.normal();
@@ -1154,12 +1116,12 @@ public class RiftGateBlockEntity extends KineticBlockEntity implements IHaveGogg
             return;
         }
         ticketTimer = GateTicket.RENEW_INTERVAL;
-        GateTicket.hold(serverLevel, shape.centre(), Math.max(shape.width(), shape.height()));
+        GateTicket.hold(serverLevel, shape.centre(), Math.max(shape.width(), shape.height()), gateId());
         RiftGate far = farGate();
         ServerLevel farLevel = far == null ? null : serverLevel.getServer().getLevel(far.dimension());
         if (far != null && farLevel != null) {
             GateTicket.hold(farLevel, far.shape().centre(),
-                    Math.max(far.shape().width(), far.shape().height()));
+                    Math.max(far.shape().width(), far.shape().height()), gateId());
         }
     }
 
@@ -1191,13 +1153,26 @@ public class RiftGateBlockEntity extends KineticBlockEntity implements IHaveGogg
         }
         if (!far.isInSameDimension(serverLevel)) {
             // Open for trains to another dimension, which Create carries and nothing else here can follow.
-            turnBackWalkers(serverLevel);
+            turnBackWalkers(serverLevel, GateFailure.DESTINATION_RAIL_ONLY);
             return;
         }
         // Resolved once per tick rather than cached on the field - see Airship's own note on why an
         // instance is a cheap, short-lived view rather than something to hold onto.
         Airship nearAirship = airship();
         Airship farAirship = Airship.containing(serverLevel, far.controller());
+        if (farUnloaded(serverLevel, far, farAirship)) {
+            // The far gate is aboard a ship that is not loaded. Its position is a plot coordinate with nothing
+            // there, and every arrival below is turned into the world through farAirship - which, null, turns
+            // nothing, and sent a traveller to (20481027, 130, 20507659) (2026-11-21). Nobody goes anywhere
+            // until the ship is back; it is reached for again soon rather than at the next renewal.
+            Trace.changed("gate-far-unloaded:" + gateId(), Trace.GATE,
+                    "{} far end {} is aboard a ship that is not loaded: holding travellers back while it is reached for",
+                    Trace.pos(worldPosition), Trace.pos(far.controller()));
+            ticketTimer = Math.min(ticketTimer, GateTicket.REACH_INTERVAL);
+            turnBackWalkers(serverLevel, GateFailure.DESTINATION_LOADING);
+            return;
+        }
+        Trace.settled("gate-far-unloaded:" + gateId(), "there");
         Set<UUID> seen = new HashSet<>();
         moveVehicles(serverLevel, far, nearAirship, farAirship, seen);
         moveEntities(serverLevel, far, nearAirship, farAirship, seen);
@@ -1207,10 +1182,19 @@ public class RiftGateBlockEntity extends KineticBlockEntity implements IHaveGogg
     }
 
     /**
-     * Tells anybody who walks through a gate open to another dimension that it is for trains, and leaves them where
-     * they are. The crossing is noted as any other is, so it is said once per crossing, not every tick.
+     * Whether the far gate stands in a ship's plot and that ship is not loaded - so there is nowhere, in the world,
+     * for anything to come out.
      */
-    private void turnBackWalkers(ServerLevel serverLevel) {
+    private static boolean farUnloaded(ServerLevel level, RiftGate far, @Nullable Airship farAirship) {
+        return (farAirship == null || !farAirship.isActive()) && Holds.inPlot(level, far.controller());
+    }
+
+    /**
+     * Tells anybody who walks through a gate that cannot take them why, and leaves them where they are: one open to
+     * another dimension, which is for trains, or one whose far end is aboard a ship still being brought in. The
+     * crossing is noted as any other is, so it is said once per crossing, not every tick.
+     */
+    private void turnBackWalkers(ServerLevel serverLevel, GateFailure reason) {
         Airship nearAirship = airship();
         Set<UUID> seen = new HashSet<>();
         for (ServerPlayer player : serverLevel.getEntitiesOfClass(ServerPlayer.class,
@@ -1218,7 +1202,7 @@ public class RiftGateBlockEntity extends KineticBlockEntity implements IHaveGogg
             boolean stepped = stepped(player.getUUID(), toLocalPoint(player.position(), nearAirship), seen);
             if (stepped && !settling.containsKey(player.getUUID())) {
                 player.displayClientMessage(
-                        AWLang.translate(GateFailure.DESTINATION_RAIL_ONLY.translationKey()).component(), true);
+                        AWLang.translate(reason.translationKey()).component(), true);
                 settling.put(player.getUUID(), REENTRY_TICKS);
             }
         }

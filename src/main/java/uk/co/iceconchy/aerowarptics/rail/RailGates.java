@@ -61,6 +61,53 @@ public final class RailGates {
     }
 
     /**
+     * Whether a schedule's "travel to station" step that found no station on its train's graph has been routed
+     * through gates instead, so Create's "no station" message is not given and its own retry finds the station on
+     * the graph the links have joined. See {@link RailRouting#request}.
+     */
+    public static boolean routeThroughGates(Train train, String regex) {
+        MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
+        if (server == null || !server.isSameThread() || !AWConfig.SERVER_SPEC.isLoaded() || !AWConfig.RAIL_GATES.get()
+                || train == null || regex == null) {
+            return false;
+        }
+        try {
+            return RailRouting.request(server, train, regex);
+        } catch (RuntimeException failure) {
+            if (!complainedRouting) {
+                complainedRouting = true;
+                AeroWarptics.LOGGER.error("Routing a train's schedule through rail gates failed; leaving it to Create."
+                        + " Further failures are not logged.", failure);
+            }
+            return false;
+        }
+    }
+
+    private static boolean complainedRouting;
+
+    /**
+     * Whether a "travel to station" step that found its station but no path to it has been routed again, through
+     * other links. See {@link RailRouting#retry}.
+     */
+    public static boolean retryThroughGates(Train train, String regex) {
+        MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
+        if (server == null || !server.isSameThread() || !AWConfig.SERVER_SPEC.isLoaded() || !AWConfig.RAIL_GATES.get()
+                || train == null || regex == null) {
+            return false;
+        }
+        try {
+            return RailRouting.retry(server, train, regex);
+        } catch (RuntimeException failure) {
+            if (!complainedRouting) {
+                complainedRouting = true;
+                AeroWarptics.LOGGER.error("Routing a train's schedule through rail gates failed; leaving it to Create."
+                        + " Further failures are not logged.", failure);
+            }
+            return false;
+        }
+    }
+
+    /**
      * Whether a train Create has just found blocked was blocked by a gate this tick, and so should keep its
      * navigation and not be reported as having run out of track.
      */

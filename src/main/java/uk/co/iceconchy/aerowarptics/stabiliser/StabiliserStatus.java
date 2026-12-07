@@ -14,7 +14,7 @@ public enum StabiliserStatus {
     CUSHIONING("cushioning"),
     /** No redstone signal. The switch is the only control it has. */
     OFF("off"),
-    /** Not beside a Rift Drive, nor in a Collapse Cradle's ring, so there is nothing for it to steady. */
+    /** Not beside a Rift Drive, nor in a Collapse Cradle's ring or a Rift Wellhead's cage: nothing for it to steady. */
     NOT_LINKED("not_linked"),
     /** Beside a drive, but the two are not aboard an airship. */
     GROUNDED("grounded"),
@@ -25,7 +25,11 @@ public enum StabiliserStatus {
     /** In a Collapse Cradle's ring, switched on, and counted by it: its second job, between collapses. */
     ATTENDING("attending"),
     /** In the ring of a cradle that is collapsing something now. */
-    STEADYING("steadying");
+    STEADYING("steadying"),
+    /** Counted by a formed Rift Wellhead whose collar is not turning, so it damps nothing yet. */
+    WELL_ATTENDING("well_attending"),
+    /** Counted by a formed Rift Wellhead that is turning: part of the cage that keeps it steady. */
+    WELL_STEADYING("well_steadying");
 
     private final String name;
 
@@ -45,7 +49,8 @@ public enum StabiliserStatus {
 
     /** Whether the stabiliser is doing one of its two jobs, which the goggles draw as they draw a machine at work. */
     public boolean isWorking() {
-        return this == CUSHIONING || this == ATTENDING || this == STEADYING;
+        return this == CUSHIONING || this == ATTENDING || this == STEADYING || this == WELL_ATTENDING
+                || this == WELL_STEADYING;
     }
 
     public static StabiliserStatus byIndex(int index) {

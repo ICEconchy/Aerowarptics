@@ -101,17 +101,18 @@ class FormationArrivalTest {
         // The beacon's reach refusal has since been appended after them, a tied-down ship's after that, and a
         // warded destination's after that - see RiftBeaconTest.
         // And the four a station refuses with came after all of those, with the Berth; then a rope that
-        // cannot cross into another dimension.
-        assertEquals(WarpFailure.DIMENSION_ROPED, values[values.length - 1]);
-        assertEquals(WarpFailure.BERTH_OBSTRUCTED, values[values.length - 2]);
-        assertEquals(WarpFailure.BERTH_FORBIDDEN, values[values.length - 3]);
-        assertEquals(WarpFailure.BERTH_TOO_SMALL, values[values.length - 4]);
-        assertEquals(WarpFailure.NO_FREE_BERTH, values[values.length - 5]);
-        assertEquals(WarpFailure.DESTINATION_WARDED, values[values.length - 6]);
-        assertEquals(WarpFailure.SHIP_FASTENED, values[values.length - 7]);
-        assertEquals(WarpFailure.SHIP_OUT_OF_REACH, values[values.length - 8]);
-        assertEquals(WarpFailure.FLOTILLA_NOT_READY, values[values.length - 9]);
-        assertEquals(WarpFailure.FOLD_CALLED_OFF, values[values.length - 10]);
-        assertEquals(WarpFailure.DIMENSION_TOO_TALL, values[values.length - 11]);
+        // cannot cross into another dimension; then an Emergency Button's stop.
+        assertEquals(WarpFailure.EMERGENCY_STOP, values[values.length - 1]);
+        assertEquals(WarpFailure.DIMENSION_ROPED, values[values.length - 2]);
+        assertEquals(WarpFailure.BERTH_OBSTRUCTED, values[values.length - 3]);
+        assertEquals(WarpFailure.BERTH_FORBIDDEN, values[values.length - 4]);
+        assertEquals(WarpFailure.BERTH_TOO_SMALL, values[values.length - 5]);
+        assertEquals(WarpFailure.NO_FREE_BERTH, values[values.length - 6]);
+        assertEquals(WarpFailure.DESTINATION_WARDED, values[values.length - 7]);
+        assertEquals(WarpFailure.SHIP_FASTENED, values[values.length - 8]);
+        assertEquals(WarpFailure.SHIP_OUT_OF_REACH, values[values.length - 9]);
+        assertEquals(WarpFailure.FLOTILLA_NOT_READY, values[values.length - 10]);
+        assertEquals(WarpFailure.FOLD_CALLED_OFF, values[values.length - 11]);
+        assertEquals(WarpFailure.DIMENSION_TOO_TALL, values[values.length - 12]);
     }
 }

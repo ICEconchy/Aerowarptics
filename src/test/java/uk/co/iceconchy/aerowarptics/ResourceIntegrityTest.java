@@ -350,6 +350,119 @@ class ResourceIntegrityTest {
         assertTrue(problems.isEmpty(), String.join("\n", problems));
     }
 
+    /**
+     * Every GUI sprite a screen names is in the atlas.
+     *
+     * <p>A sprite the GUI atlas does not have is drawn as the missing-texture chequer, and on a
+     * screen that is a magenta window nobody can read. The screens name theirs through
+     * {@code AWSprites.id("family/name")}, so that call is what is looked for.
+     */
+    @Test
+    void everyGuiSpriteTheCodeNamesExists() {
+        java.util.regex.Pattern call = java.util.regex.Pattern.compile("AWSprites\\.id\\(\"([a-z_/]+)\"\\)");
+        List<String> problems = new ArrayList<>();
+        int found = 0;
+        try (Stream<Path> files = Files.walk(Path.of("src/main/java"))) {
+            for (Path file : files.filter(path -> path.toString().endsWith(".java")).toList()) {
+                java.util.regex.Matcher matcher = call.matcher(Files.readString(file));
+                while (matcher.find()) {
+                    found++;
+                    if (!Files.exists(ASSETS.resolve("textures/gui/sprites/" + matcher.group(1) + ".png"))) {
+                        problems.add(file + " -> missing sprite " + matcher.group(1));
+                    }
+                }
+            }
+        } catch (IOException failure) {
+            throw new UncheckedIOException(failure);
+        }
+        assertTrue(found >= 40, "only found " + found + " sprite names in code - has the naming changed?");
+        assertTrue(problems.isEmpty(), String.join("\n", problems));
+    }
+
+    /**
+     * Every nine-sliced or tiled GUI sprite agrees with its own picture.
+     *
+     * <p>The slicing in a sprite's {@code .mcmeta} names the picture's size, and the game slices by
+     * that number rather than the file's. A repaint at a new size with the old metadata beside it
+     * loads without complaint and draws every window with its corners cut in the wrong place. Borders
+     * that meet or cross are refused by the game outright, and the whole sprite turns to chequer.
+     */
+    /** Sprites the code only ever draws at their own width: the scrollbar, the selection strip, a seam, the spine. */
+    private static final Set<String> FIXED_WIDTH_SPRITES = Set.of(
+            "panel/selection_mask", "panel/scroll_track", "panel/scroll_thumb", "relic/seam_mask", "book/spine");
+
+    /** Sprites the code only ever draws at their own height: the hairline rule. */
+    private static final Set<String> FIXED_HEIGHT_SPRITES = Set.of("panel/rule");
+
+    @Test
+    void everyGuiSpriteFitsItsSlicing() {
+        List<String> problems = new ArrayList<>();
+        int sliced = 0;
+        try (Stream<Path> files = Files.walk(ASSETS.resolve("textures/gui/sprites"))) {
+            for (Path file : files.filter(path -> path.toString().endsWith(".png")).toList()) {
+                Path meta = file.resolveSibling(file.getFileName() + ".mcmeta");
+                if (!Files.exists(meta)) {
+                    continue;
+                }
+                JsonObject scaling = read(meta).getAsJsonObject("gui").getAsJsonObject("scaling");
+                String type = scaling.get("type").getAsString();
+                if (type.equals("stretch")) {
+                    continue;
+                }
+                sliced++;
+                ByteBuffer header = ByteBuffer.wrap(Files.readAllBytes(file), 16, 8);
+                int width = header.getInt();
+                int height = header.getInt();
+                if (scaling.get("width").getAsInt() != width || scaling.get("height").getAsInt() != height) {
+                    problems.add(meta + " is sliced as " + scaling.get("width") + "x" + scaling.get("height")
+                            + " but the picture is " + width + "x" + height);
+                }
+                if (type.equals("nine_slice")) {
+                    JsonElement border = scaling.get("border");
+                    int left;
+                    int top;
+                    int right;
+                    int bottom;
+                    if (border.isJsonPrimitive()) {
+                        left = top = right = bottom = border.getAsInt();
+                    } else {
+                        JsonObject sides = border.getAsJsonObject();
+                        left = sides.get("left").getAsInt();
+                        top = sides.get("top").getAsInt();
+                        right = sides.get("right").getAsInt();
+                        bottom = sides.get("bottom").getAsInt();
+                    }
+                    if (left + right >= width || top + bottom >= height) {
+                        problems.add(meta + " has borders that leave no middle in " + width + "x" + height);
+                    }
+                    // Vanilla 1.21.1 draws the middle of a nine-slice's right-hand column with the LEFT border's
+                    // width: unequal sides draw the right edge too narrow, or spill it past the box. The handbook's
+                    // pages did both on the first look in game.
+                    if (left != right) {
+                        problems.add(meta + " has a left border of " + left + " and a right one of " + right
+                                + ", which vanilla draws wrongly - make them equal");
+                    }
+                    // A border of nought crashes the game the first time the sprite is drawn at a size that
+                    // has to tile that edge: vanilla tiles every slice, and a slice nought pixels wide throws.
+                    // It is safe only on a sprite always drawn at its own thickness across that axis.
+                    String name = ASSETS.resolve("textures/gui/sprites").relativize(file).toString()
+                            .replace('\\', '/').replace(".png", "");
+                    boolean zeroAcross = left == 0 || right == 0;
+                    boolean zeroDown = top == 0 || bottom == 0;
+                    if (zeroAcross && !FIXED_WIDTH_SPRITES.contains(name)
+                            || zeroDown && !FIXED_HEIGHT_SPRITES.contains(name)) {
+                        problems.add(meta + " has a border of nought, which crashes the game when the sprite is"
+                                + " drawn at any other size on that axis");
+                    }
+                }
+            }
+        } catch (IOException failure) {
+            throw new UncheckedIOException(failure);
+        }
+        assertTrue(sliced >= 30, "only " + sliced + " sliced GUI sprites - has the folder moved?");
+        assertTrue(problems.isEmpty(), String.join("\n", problems));
+    }
+
     @Test
     void everyModelTextureExists() {
         List<String> problems = new ArrayList<>();
@@ -505,7 +618,7 @@ class ResourceIntegrityTest {
     private static List<String> modelledBlocks() {
         return List.of("astrolabe", "rift_probe", "rift_gate", "rift_gate_frame", "spatial_stabiliser",
                 "spatial_wave_detector", "drive_extender", "rift_casing", "warp_glass", "cooling_vent", "rift_bond",
-                "berth");
+                "berth", "emergency_button", "pedestal_button");
     }
 
     /** Everything this mod puts in the world, however it is drawn. */
@@ -894,14 +1007,17 @@ class ResourceIntegrityTest {
      * looks vaguely like the thing it was meant to be, on a block nobody thinks to suspect.
      *
      * <p>Anything taller than it is wide is taken to be such a strip, which is exactly true of this
-     * mod: every other texture here is square. The height also has to be a whole number of frames, or
-     * the last one is a slice of the one before it.
+     * mod: every other texture here is square, bar the GUI sprites, which are the shape of what they
+     * draw and are held to their own rules by {@link #everyGuiSpriteFitsItsSlicing}. The height also has
+     * to be a whole number of frames, or the last one is a slice of the one before it.
      */
     @Test
     void everyAnimatedTextureHasItsMetadata() {
         List<String> problems = new ArrayList<>();
+        Path sprites = ASSETS.resolve("textures/gui/sprites");
         try (Stream<Path> files = Files.walk(ASSETS.resolve("textures"))) {
-            for (Path file : files.filter(path -> path.toString().endsWith(".png")).toList()) {
+            for (Path file : files.filter(path -> path.toString().endsWith(".png"))
+                    .filter(path -> !path.startsWith(sprites)).toList()) {
                 byte[] bytes = Files.readAllBytes(file);
                 ByteBuffer header = ByteBuffer.wrap(bytes, 16, 8);
                 int width = header.getInt();

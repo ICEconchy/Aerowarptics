@@ -146,6 +146,13 @@ public final class WarpFlight {
 
     private Stage stage = Stage.APPROACH;
     private int stageTicks;
+    /**
+     * Ticks left of an emergency halt, or zero for a flight running its course - see {@link #halt}. The speed
+     * the halt bleeds away is {@link #haltFrom}, over {@link #haltTotal} ticks.
+     */
+    private int haltLeft;
+    private int haltTotal;
+    private final Vector3d haltFrom = new Vector3d();
     /** The velocity commanded on the most recent tick, kept so the trace can compare it to reality. */
     private final Vector3d lastCommanded = new Vector3d();
 
@@ -720,6 +727,9 @@ public final class WarpFlight {
      */
     public Step tick(Airship airship) {
         stageTicks++;
+        if (haltLeft > 0) {
+            return tickHalt(airship);
+        }
         return switch (stage) {
             case APPROACH -> tickApproach(airship);
             case TRANSIT -> tickTransit(airship);
@@ -883,6 +893,47 @@ public final class WarpFlight {
         return 2.0D / (Math.max(1, ticksLeft) + 1);
     }
 
+    /**
+     * An Emergency Button has been pressed while the hull is coming out of the far rift: stop it where it is.
+     *
+     * <p>Only ever asked at the far end ({@link Stage#BREACH} or {@link Stage#EMERGE}), where stopping short
+     * is safe - the arrival search proved the hull's whole run out clear, swept back from its resting place
+     * (see {@code SafeArrival.arrivalSegments}), so anywhere along it is ground already looked at. The speed
+     * it was doing is bled away over {@code ticks} rather than cut, because a dead stop at passage speed throws
+     * anybody standing on the deck - and then the flight reports {@link Step#ARRIVED}, wherever that is.
+     */
+    public void halt(int ticks) {
+        if (haltLeft > 0) {
+            return;
+        }
+        haltTotal = Math.max(1, ticks);
+        haltLeft = haltTotal;
+        haltFrom.set(lastCommanded);
+    }
+
+    /** Whether this flight is being brought to an emergency stop. */
+    public boolean halting() {
+        return haltLeft > 0;
+    }
+
+    private Step tickHalt(Airship airship) {
+        haltLeft--;
+        command(airship, new Vector3d(haltFrom).mul(haltSpeed(haltLeft, haltTotal)));
+        if (haltLeft <= 0) {
+            command(airship, new Vector3d());
+            return Step.ARRIVED;
+        }
+        return Step.CONTINUE;
+    }
+
+    /**
+     * The share of the speed a halt still keeps with {@code left} of {@code total} ticks to go: an even fall to
+     * nothing, so the deck feels one steady pull rather than a jolt at either end.
+     */
+    public static double haltSpeed(int left, int total) {
+        return Mth.clamp(left / (double) Math.max(1, total), 0.0D, 1.0D);
+    }
+
     /** Called by the drive when the bow reaches the entry aperture. */
     public void beganTransit() {
         stage = Stage.TRANSIT;
@@ -977,6 +1028,11 @@ public final class WarpFlight {
         tag.putInt("CorridorTicks", corridorTicks);
         tag.putInt("EmergeTicks", emergeTicks);
         tag.putInt("ApproachLimit", approachLimitTicks);
+        if (haltLeft > 0) {
+            tag.putInt("HaltLeft", haltLeft);
+            tag.putInt("HaltTotal", haltTotal);
+            putVec(tag, "HaltFrom", haltFrom);
+        }
         if (stepRun > 0.0D) {
             tag.putInt("StepWait", stepWait);
             tag.putDouble("StepRun", stepRun);
@@ -1025,6 +1081,11 @@ public final class WarpFlight {
         flight.stepWait = tag.getInt("StepWait");
         flight.stepRun = tag.getDouble("StepRun");
         flight.stepFlown = tag.getDouble("StepFlown");
+        flight.haltLeft = tag.getInt("HaltLeft");
+        flight.haltTotal = Math.max(1, tag.getInt("HaltTotal"));
+        if (flight.haltLeft > 0) {
+            flight.haltFrom.set(readVec(tag, "HaltFrom"));
+        }
         return flight;
     }
 
